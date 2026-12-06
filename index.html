@@ -41,6 +41,15 @@ body.scouting #top,body.scouting #bottom,body.scouting #panel,body.scouting #aba
 #raid.scout .mbox h2{margin:0 0 4px;flex:none;font-size:16px}
 #raid.scout #raidBody{flex:1;min-height:0;overflow:auto}
 #raid.scout .foot{flex:none;margin-top:6px!important}
+#raid.scout .basecard{padding:5px 8px}
+#raid.scout .row2{margin-top:6px}
+#raid.scout .btn{padding:4px 8px}
+#raid.scout .chip2 canvas.mini{width:24px;height:28px}
+#raid.scout .chips{gap:4px}
+#raid.scout .chip2{padding:1px 5px 1px 1px;gap:2px;border-width:1px;border-radius:8px}
+#raid.scout .chip2 b{font-size:12px}
+#raid.scout .chip2 .small{font-size:10px}
+#raid.scout #raidGo{font-size:15px!important;padding:6px 16px!important}
 @media (max-height:500px){#raid.scout{align-items:stretch;justify-content:flex-end;padding:6px}#raid.scout .mbox{width:min(330px,44vw)!important;max-height:none}}
 #panel h3{margin:0 0 2px;font-size:18px}
 #panel .lv{font-size:12px;background:var(--edge);color:var(--parch);border-radius:8px;padding:1px 7px;margin-left:6px;vertical-align:middle}
@@ -80,10 +89,10 @@ body.inBattle #top,body.inBattle #bottom,body.inBattle #panel,body.inBattle #pla
 #bbottom{position:fixed;bottom:10px;left:10px;right:10px;display:flex;justify-content:space-between;align-items:flex-end;z-index:5;gap:10px;pointer-events:none}
 #bArmy{display:flex;gap:8px;pointer-events:auto}
 #bEnd{pointer-events:auto}
-.tcard{background:var(--parch);border:3px solid var(--edge);border-radius:12px;width:82px;padding:3px;text-align:center;cursor:pointer;box-shadow:0 3px 0 rgba(0,0,0,.3);position:relative;transition:transform .12s}
+.tcard{background:var(--parch);border:3px solid var(--edge);border-radius:12px;width:var(--tw,82px);padding:3px;text-align:center;cursor:pointer;box-shadow:0 3px 0 rgba(0,0,0,.3);position:relative;transition:transform .12s}
 .tcard canvas,.armyrow canvas{position:static;display:block}
-.tcard canvas{width:64px;height:73px;margin:0 auto}
-.tcard b{font-size:12px;display:block}
+.tcard canvas{width:calc(var(--tw,82px)*.78);height:calc(var(--tw,82px)*.89);margin:0 auto}
+.tcard b{font-size:clamp(9px,calc(var(--tw,82px)*.15),12px);display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tcard .cnt{position:absolute;top:2px;right:6px;font-weight:bold;font-size:15px;color:#fff;text-shadow:0 1px 2px #000,0 0 3px #000}
 .tcard.on{border-color:#e8b62c;transform:translateY(-6px);box-shadow:0 0 0 3px rgba(232,182,44,.6),0 6px 0 rgba(0,0,0,.3)}
 .tcard.empty{opacity:.45}
@@ -108,7 +117,7 @@ body.inBattle #top,body.inBattle #bottom,body.inBattle #panel,body.inBattle #pla
 .lvtag{font-size:11px;background:var(--edge);color:var(--parch);border-radius:6px;padding:0 5px;vertical-align:middle}
 .spico{width:54px;height:54px;border-radius:50%;border:3px solid var(--edge);display:flex;align-items:center;justify-content:center;font-size:26px;align-self:center;box-shadow:inset 0 -4px 0 rgba(0,0,0,.2);flex:none}
 .spico.sm{width:30px;height:30px;font-size:15px;border-width:2px}
-.tcard .spico{width:54px;height:54px;margin:9px auto 10px}
+.tcard .spico{width:calc(var(--tw,82px)*.66);height:calc(var(--tw,82px)*.66);margin:calc(var(--tw,82px)*.11) auto calc(var(--tw,82px)*.12);font-size:calc(var(--tw,82px)*.32)}
 #bArmy{overflow-x:auto;max-width:calc(100vw - 150px);padding-top:8px}
 .bsep{flex:none;width:3px;background:var(--edge);border-radius:2px;margin:0 2px}
 .tcard{flex:none}
@@ -622,7 +631,7 @@ function resize() {
 const portraitBlock = () => matchMedia('(orientation: portrait) and (pointer: coarse)').matches;
 function resetPointers() { pointers.clear(); drag = null; pinch = null; clearHold(); }
 function onRotate() {
-  resetPointers(); resize();
+  resetPointers(); resize(); if (typeof BT !== 'undefined' && BT && !BT.over) setTimeout(renderArmyBar, 500);
   // iOS reports the old size for a moment after a rotate, so measure again
   setTimeout(resize, 150); setTimeout(resize, 450); setTimeout(() => { resize(); clampCam(); }, 900);
 }
@@ -1304,7 +1313,7 @@ function S_camp(lv) {
     if (L.trim) t += sln(p(x0 - .04, y0 + 1.09, 0), p(x1 + .04, y0 + 1.09, 0), L.trim, 2.5);
     return t;
   };
-  g += tent(.3, .3) + tent(2.65, .3) + tent(.3, 2.65);
+  g += tent(.3, .3);   // one tent at the back; the rest of the yard is where the troops stand
   const logsAt = [];
   for (let k = 0; k < 6; k++) { const a = Math.PI * 2 * k / 6 + .3; logsAt.push({ a, back:Math.sin(a) + Math.cos(a) < 0 }); }
   const drawLog = ({ a }) => {
@@ -3324,6 +3333,8 @@ function renderArmyBar() {
     <canvas width="96" height="110" data-tthumb="${h}"></canvas><b>${d ? (done ? (d.alive ? 'Used' : 'Fallen') : '⚡ ' + HERO_INFO[h].ability) : TROOPS[h].name}</b><span class="cnt">L${H.lv}</span></div>`; });
   const sp = BT.spellTypes.map(k => `<div class="tcard ${BT.sel === 'spell:' + k ? 'on' : ''} ${BT.spells[k] ? '' : 'empty'}" data-troop="spell:${k}">
     ${spellIco(k)}<b>${SPELLS[k].name}</b><span class="cnt">×${BT.spells[k]}</span></div>`);
+  const nCards = tr.length + hr.length + sp.length, nSeps = (hr.length ? 1 : 0) + (sp.length ? 1 : 0);
+  $('bArmy').style.setProperty('--tw', Math.max(46, Math.min(82, Math.floor((cw - 170 - 8 * Math.max(0, nCards - 1 + nSeps) - 5 * nSeps) / Math.max(1, nCards)))) + 'px');
   $('bArmy').innerHTML = tr.join('') + (hr.length ? '<div class="bsep"></div>' + hr.join('') : '') + (sp.length ? '<div class="bsep"></div>' + sp.join('') : '');
   for (const c of $('bArmy').querySelectorAll('canvas[data-tthumb]')) drawTroopThumb(c, c.dataset.tthumb);
 }
@@ -3380,23 +3391,18 @@ function nextRaidTarget() {
   raidTarget = makeTarget(); if (SCOUT) SCOUT.bl = scoutBuildings(raidTarget); save(); renderRaidMenu(); refreshUI(true);
 }
 function renderRaidMenu() {
-  const B = raidTarget, defs = {};
-  for (const [t] of B.buildings) if (DEFENCE_TYPES[t]) defs[t] = (defs[t] || 0) + 1;
-  const walls = B.buildings.filter(b => b[0] === 'wall').length;
-  const dl = Object.entries(defs).map(([t, n]) => `${n} ${D(t).name}${n > 1 ? 's' : ''}`).join(', ');
+  const B = raidTarget, nDef = B.buildings.filter(b => DEFENCE_TYPES[b[0]]).length;
   const room = r => Math.max(0, Math.floor(capacity(r) - S[r])), lg = league();
   const army = TROOP_ORDER.filter(t => S.army[t] > 0), spells = SPELL_ORDER.filter(k => S.spells[k] > 0), heroes = HERO_ORDER.filter(heroReady);
-  const tags = (B.dead ? ' <span class="lvtag" style="background:#5f9e3a">dead base · full collectors</span>' : '') + (B.maxed ? ' <span class="lvtag" style="background:#c0453a">maxed</span>' : '');
+  const tags = (B.dead ? ' <span class="lvtag" style="background:#5f9e3a">dead base</span>' : '') + (B.maxed ? ' <span class="lvtag" style="background:#c0453a">maxed</span>' : '');
   $('raidBody').innerHTML = `
-    <div class="basecard"><div><b>${B.name}</b>${tags}<div class="small">Keep ${B.keep} · 🏆 ${fmt(B.trophies)} · ${dl || 'no defences'} · ${walls} walls · ${B.buildings.filter(b => b[0] !== 'wall' && !D(b[0]).trap).length} buildings</div>
-      <div class="small">Win: <b>+${B.win}</b> 🏆 at 3★ (a third per star) · Lose: <b>−${B.lose}</b> 🏆</div></div>
-      <div class="loot"><div class="small" style="text-align:right">Loot available</div>${resIco('gold')} ${fmt(B.gold)}<br>${resIco('mana')} ${fmt(B.mana)}${B.shadow ? `<br>${resIco('shadow')} ${fmt(B.shadow)}` : ''}</div></div>
+    <div class="basecard"><div><b>${B.name}</b>${tags}<div class="small">Keep ${B.keep} · 🏆 ${fmt(B.trophies)} · ${nDef} defence${nDef === 1 ? '' : 's'} · ${B.buildings.filter(b => b[0] !== 'wall' && !D(b[0]).trap).length} buildings</div>
+      <div class="small">Win <b>+${B.win}</b> 🏆 (3★) · Lose <b>−${B.lose}</b> 🏆</div></div>
+      <div class="loot"><div class="small" style="text-align:right">Loot</div>${resIco('gold')} ${fmt(B.gold)}<br>${resIco('mana')} ${fmt(B.mana)}${B.shadow ? `<br>${resIco('shadow')} ${fmt(B.shadow)}` : ''}</div></div>
     <div class="row2"><button class="btn" data-raid="next">⟳ Next base<span class="s">${resIco('gold')} ${fmt(50 * keepLevel())}</span></button>
-      <button class="btn" data-raid="map">🗺 Bandit Map<span class="s">25 set bases, no trophies</span></button></div>
-    <div class="ahead" style="margin-top:8px"><div><b>You: 🏆 ${fmt(S.trophies)} · ${lg.n} league</b>${lg.b ? `<div class="small">League bonus on a win: up to ${fmt(lg.b)} gold and mana${lg.t >= 1400 ? ` + ${fmt(lg.b / 100)} Shadowstone` : ''}.</div>` : ''}
-      <div class="small">${resIco('gold')} ${fmt(S.gold)} (room ${fmt(room('gold'))}) · ${resIco('mana')} ${fmt(S.mana)} (room ${fmt(room('mana'))})${keepLevel() >= 5 ? ` · ${resIco('shadow')} ${fmt(S.shadow)} (room ${fmt(room('shadow'))})` : ''}. Anything over your storage is left behind.${S.prestige ? ` Prestige bonus: +${S.prestige * 10}% loot.` : ''}</div></div></div>
-    <h3 style="margin:10px 0 4px">Your army</h3>
-    ${army.length || heroes.length ? `<div class="chips">${army.map(t => `<div class="chip2">${thumbC(t, 'mini')}<b>×${S.army[t]}</b><span class="small">L${lvOf(t)}</span></div>`).join('')}${heroes.map(h => `<div class="chip2">${thumbC(h, 'mini')}<b>${TROOPS[h].name}</b><span class="small">L${S.heroes[h].lv} · ${Math.floor(heroHp(h) * 100)}%</span></div>`).join('')}${spells.map(k => `<div class="chip2">${spellIco(k, 'sm')}<b>×${S.spells[k]}</b></div>`).join('')}</div>`
+      <button class="btn" data-raid="map">🗺 Bandit Map<span class="s">25 set bases</span></button></div>
+    <div class="small" style="margin-top:6px">🏆 ${fmt(S.trophies)} · ${lg.n}${lg.b ? ` · win bonus up to ${fmt(lg.b)}` : ''} · room ${resIco('gold')} ${fmt(room('gold'))} ${resIco('mana')} ${fmt(room('mana'))}${keepLevel() >= 5 ? ` ${resIco('shadow')} ${fmt(room('shadow'))}` : ''}${S.prestige ? ` · +${S.prestige * 10}% loot` : ''}</div>
+    ${army.length || heroes.length ? `<div class="chips" style="margin-top:6px">${army.map(t => `<div class="chip2" title="${TROOPS[t].name} L${lvOf(t)}">${thumbC(t, 'mini')}<b>×${S.army[t]}</b>${lvOf(t) > 1 ? `<span class="small">L${lvOf(t)}</span>` : ''}</div>`).join('')}${heroes.map(h => `<div class="chip2" title="${TROOPS[h].name}">${thumbC(h, 'mini')}<b>L${S.heroes[h].lv}</b><span class="small">${Math.floor(heroHp(h) * 100)}%</span></div>`).join('')}${spells.map(k => `<div class="chip2">${spellIco(k, 'sm')}<b>×${S.spells[k]}</b></div>`).join('')}</div>`
       : `<div class="why">No troops yet. Train some in the Army window first.</div>`}`;
   for (const c of $('raidBody').querySelectorAll('canvas[data-tthumb]')) drawTroopThumb(c, c.dataset.tthumb);
   $('raidGo').disabled = !army.length && !heroes.length;
@@ -3529,16 +3535,16 @@ function campTroops() {
   let units = [];
   for (const t of TROOP_ORDER) for (let i = 0; i < (S.army[t] || 0); i++) units.push(t);
   if (!units.length) return [];
-  const taken = new Uint8Array(N * N), mark = (o, sz) => { for (let x = o.x; x < o.x + sz; x++) for (let y = o.y; y < o.y + sz; y++) if (x >= 0 && y >= 0 && x < N && y < N) taken[x + y * N] = 1; };
-  for (const b of S.buildings) mark(b, D(b.type).size);
-  for (const o of S.obstacles) mark(o, o.size);
   const cs = D('camp').size;
+  // standing spots inside the camp yard: two rings round the fire, clear of the tent (back corner) and the flag (front corner)
   const slots = camps.map((c, ci) => {
-    const cx = c.x + cs / 2, cy = c.y + cs / 2, list = [];
-    for (const [r, n] of [[cs / 2 + .8, 8], [cs / 2 + 1.7, 12]]) for (let k = 0; k < n; k++) {
-      const a = Math.PI * 2 * k / n + ci * .7, gx = cx + Math.cos(a) * r, gy = cy + Math.sin(a) * r;
-      if (gx < .3 || gy < .3 || gx > N - .3 || gy > N - .3 || taken[Math.floor(gx) + Math.floor(gy) * N]) continue;
-      list.push([gx, gy]);
+    const list = [];
+    for (const [r, n] of [[1.3, 8], [1.8, 11]]) for (let k = 0; k < n; k++) {
+      const a = Math.PI * 2 * k / n + (r > 1.5 ? .28 : 0), lx = cs / 2 + Math.cos(a) * r, ly = cs / 2 + Math.sin(a) * r;
+      if (lx < 1.7 && ly < 1.7) continue;          // tent
+      if (lx > 2.9 && ly > 2.9) continue;          // flag
+      if (lx < .2 || ly < .2 || lx > cs - .2 || ly > cs - .2) continue;
+      list.push([c.x + lx, c.y + ly]);
     }
     return list;
   });
@@ -3551,7 +3557,7 @@ function campTroops() {
     for (let tries = 0; tries < camps.length && used[ci] >= slots[ci].length; tries++) ci = (ci + 1) % camps.length;
     if (used[ci] >= slots[ci].length) return;
     const [gx, gy] = slots[ci][used[ci]++];
-    out.push({ type, gx, gy, face:i % 2 ? 1 : -1, i });
+    out.push({ type, gx, gy, face:i % 2 ? 1 : -1, i, camp:camps[ci] });
   });
   return out;
 }
@@ -3624,7 +3630,7 @@ function frame() {
   const items = [];
   for (const b of S.buildings) if (!(placing && placing.moveId === b.id)) items.push({ k:b.x + b.y + D(b.type).size, b });
   for (const o of S.obstacles) items.push({ k:o.x + o.y + o.size, o });
-  for (const c of campTroops()) items.push({ k:c.gx + c.gy, ct:c });
+  for (const c of campTroops()) items.push({ k:c.camp.x + c.camp.y + D('camp').size + .01 + (c.gx + c.gy - c.camp.x - c.camp.y) * .001, ct:c });
   if (placing) { const s = D(placing.type).size; items.push({ k:placing.x + placing.y + s, ghost:true }); }
   items.sort((a, b) => a.k - b.k);
   for (const it of items) {
