@@ -3528,43 +3528,49 @@ function battleFrame() {
 
 /* ---------------- frame ---------------- */
 let selected = null, floaters = [], infoOpen = false, lastBar = '';
-/* Trained troops stand around the army camps while you own them (they come back after a raid because only deployed troops leave your army). */
-function campTroops() {
+/* Trained troops wander about inside the army camps while you own them (they come back after a raid because only deployed troops leave your army). */
+const crowd = { sig:'', list:[], last:0 };
+const campOk = (lx, ly, cs) => lx > .35 && ly > .35 && lx < cs - .35 && ly < cs - .35 && Math.hypot(lx - cs / 2, ly - cs / 2) > 1.05 && !(lx < 1.7 && ly < 1.7) && !(lx > 2.9 && ly > 2.9);   // not the fire, tent or flag
+function campSpot(cs) {
+  for (let i = 0; i < 40; i++) { const lx = .4 + Math.random() * (cs - .8), ly = .4 + Math.random() * (cs - .8); if (campOk(lx, ly, cs)) return [lx, ly]; }
+  return [cs / 2 + 1.3, cs / 2];
+}
+function campCrowdUpdate() {
   const camps = S.buildings.filter(b => b.type === 'camp' && b.level >= 1 && !b.finishAt);
-  if (!camps.length) return [];
   let units = [];
   for (const t of TROOP_ORDER) for (let i = 0; i < (S.army[t] || 0); i++) units.push(t);
-  if (!units.length) return [];
-  const cs = D('camp').size;
-  // standing spots inside the camp yard: two rings round the fire, clear of the tent (back corner) and the flag (front corner)
-  const slots = camps.map((c, ci) => {
-    const list = [];
-    for (const [r, n] of [[1.3, 8], [1.8, 11]]) for (let k = 0; k < n; k++) {
-      const a = Math.PI * 2 * k / n + (r > 1.5 ? .28 : 0), lx = cs / 2 + Math.cos(a) * r, ly = cs / 2 + Math.sin(a) * r;
-      if (lx < 1.7 && ly < 1.7) continue;          // tent
-      if (lx > 2.9 && ly > 2.9) continue;          // flag
-      if (lx < .2 || ly < .2 || lx > cs - .2 || ly > cs - .2) continue;
-      list.push([c.x + lx, c.y + ly]);
+  if (!camps.length || !units.length) { crowd.sig = ''; crowd.list = []; return []; }
+  const maxFigs = camps.length * 14, cs = D('camp').size;
+  if (units.length > maxFigs) units = Array.from({ length:maxFigs }, (_, i) => units[Math.floor(i * units.length / maxFigs)]);
+  const sig = camps.map(c => c.id + ':' + c.x + ',' + c.y).join('|') + '#' + units.join(',');
+  if (sig !== crowd.sig) {
+    crowd.sig = sig;
+    crowd.list = units.map((type, i) => { const camp = camps[i % camps.length], [lx, ly] = campSpot(cs); return { type, camp, lx, ly, tx:lx, ty:ly, wait:Math.random() * 2, face:Math.random() < .5 ? 1 : -1, anim:Math.random(), moving:false, i }; });
+  }
+  const pn = performance.now(), dt = Math.min(.1, crowd.last ? (pn - crowd.last) / 1000 : 0); crowd.last = pn;
+  for (const u of crowd.list) {
+    if (u.wait > 0) { u.wait -= dt; u.moving = false; continue; }
+    if (!u.moving) {
+      for (let tries = 0; tries < 8 && !u.moving; tries++) {
+        const [tx, ty] = campSpot(cs); let clear = true;
+        for (let k = 1; k <= 10; k++) if (!campOk(u.lx + (tx - u.lx) * k / 10, u.ly + (ty - u.ly) * k / 10, cs)) { clear = false; break; }   // walk round the fire, not through it
+        if (clear) { u.tx = tx; u.ty = ty; u.moving = true; }
+      }
+      if (!u.moving) u.wait = .5;
+    } else {
+      const dx = u.tx - u.lx, dy = u.ty - u.ly, d = Math.hypot(dx, dy), step = (TROOPS[u.type].speed || 1) * .55 * dt;
+      if (d <= step) { u.lx = u.tx; u.ly = u.ty; u.moving = false; u.wait = .4 + Math.random() * 3; }
+      else { u.lx += dx / d * step; u.ly += dy / d * step; if (Math.abs(dx - dy) > .02) u.face = dx - dy > 0 ? 1 : -1; }
     }
-    return list;
-  });
-  const total = slots.reduce((a, l) => a + l.length, 0);
-  if (!total) return [];
-  if (units.length > total) units = Array.from({ length:total }, (_, i) => units[Math.floor(i * units.length / total)]);
-  const used = camps.map(() => 0), out = [];
-  units.forEach((type, i) => {
-    let ci = i % camps.length;
-    for (let tries = 0; tries < camps.length && used[ci] >= slots[ci].length; tries++) ci = (ci + 1) % camps.length;
-    if (used[ci] >= slots[ci].length) return;
-    const [gx, gy] = slots[ci][used[ci]++];
-    out.push({ type, gx, gy, face:i % 2 ? 1 : -1, i, camp:camps[ci] });
-  });
-  return out;
+  }
+  return crowd.list.map(u => ({ type:u.type, gx:u.camp.x + u.lx, gy:u.camp.y + u.ly, face:u.face, i:u.i, camp:u.camp, moving:u.moving, anim:u.anim }));
 }
 function drawCampTroop(c) {
-  const T = TROOPS[c.type], e = troopSprite(c.type, lvOf(c.type), 'i');
+  const T = TROOPS[c.type], pn = performance.now(), lv = lvOf(c.type);
+  let e = c.moving ? troopSprite(c.type, lv, 'w' + (Math.floor((pn / 1000 + c.anim) * 8) % 4)) : null;
+  if (!e || !e.ready) e = troopSprite(c.type, lv, 'i');
   if (!e.ready) return;
-  const lift = T.fly ? FLY_Z * .5 + Math.sin(performance.now() / 380 + c.i) * 3 : 0;
+  const lift = T.fly ? FLY_Z * .5 + Math.sin(pn / 380 + c.i) * 3 : 0;
   const [x, y] = P(c.gx, c.gy, lift), h = T.h * Z * .9, w = h * 120 / 138;
   ctx.save(); ctx.translate(x, y); if (c.face < 0) ctx.scale(-1, 1);
   ctx.drawImage(e.img, -w / 2, -h * 130 / 138, w, h);
@@ -3630,7 +3636,7 @@ function frame() {
   const items = [];
   for (const b of S.buildings) if (!(placing && placing.moveId === b.id)) items.push({ k:b.x + b.y + D(b.type).size, b });
   for (const o of S.obstacles) items.push({ k:o.x + o.y + o.size, o });
-  for (const c of campTroops()) items.push({ k:c.camp.x + c.camp.y + D('camp').size + .01 + (c.gx + c.gy - c.camp.x - c.camp.y) * .001, ct:c });
+  for (const c of campCrowdUpdate()) items.push({ k:c.camp.x + c.camp.y + D('camp').size + .01 + (c.gx + c.gy - c.camp.x - c.camp.y) * .001, ct:c });
   if (placing) { const s = D(placing.type).size; items.push({ k:placing.x + placing.y + s, ghost:true }); }
   items.sort((a, b) => a.k - b.k);
   for (const it of items) {
