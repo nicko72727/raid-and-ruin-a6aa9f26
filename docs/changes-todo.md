@@ -2,8 +2,8 @@
 
 Logged 6 Dec 2026 while playtesting on iPhone (Home Screen app, landscape). Status below, updated 7 Dec 2026. Source of truth in HQ: `_projects/261206-raid-and-ruin/_roadmap.md`.
 
-1. Trained troops should appear (visibly) in army camps while owned, e.g. before a raid, and any troops not deployed during a raid should return to/appear in the camps afterwards.
-2. Scouting a raid: show the enemy base itself (Clash-style) instead of just the stats and loot available (loot can still show as an overlay).
+1. [DONE 7 Dec: troops stand around camps; undeployed troops stay in your army, tested] Trained troops should appear (visibly) in army camps while owned, e.g. before a raid, and any troops not deployed during a raid should return to/appear in the camps afterwards.
+2. [DONE 7 Dec: scouting shows the real enemy base with the raid panel beside it (traps stay hidden); needs your thumbs] Scouting a raid: show the enemy base itself (Clash-style) instead of just the stats and loot available (loot can still show as an overlay).
 3. [FIXED 7 Dec, tested in a simulated pinch] Raid: do not deploy troops when I am pinching/zooming in or out (zoom gesture should never register as a deploy tap).
 4. [DONE 7 Dec, tested in a simulated phone; needs your thumbs] Tapping a collector with loot ready should collect it straight away (no menu). Tapping any building should select it and show a bottom-of-screen action bar (Info, Upgrade, etc.) like Clash, instead of opening the full menu.
 5. (Bot raids already exist, so nothing to add; real-player raids parked for later, needs a backend.)

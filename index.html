@@ -35,6 +35,13 @@ canvas{display:block;touch-action:none;position:fixed;inset:0}
 #abar{position:fixed;left:50%;transform:translateX(-50%);bottom:76px;max-width:96vw;background:var(--parch);border:3px solid var(--edge);border-radius:14px;padding:6px 8px;display:flex;gap:6px;align-items:center;justify-content:center;flex-wrap:wrap;z-index:6;box-shadow:0 5px 0 rgba(0,0,0,.3)}
 #abar .nm{font-weight:bold;font-size:14px;margin:0 4px}
 #abar .btn.dim{opacity:.55}
+body.scouting #top,body.scouting #bottom,body.scouting #panel,body.scouting #abar,body.scouting #placebar,body.scouting #res{display:none!important}
+#raid.scout{background:none;pointer-events:none;align-items:flex-end;padding-bottom:6px}
+#raid.scout .mbox{pointer-events:auto;width:min(720px,96vw)!important;max-height:44vh;padding:8px 12px;display:flex;flex-direction:column;overflow:hidden}
+#raid.scout .mbox h2{margin:0 0 4px;flex:none;font-size:16px}
+#raid.scout #raidBody{flex:1;min-height:0;overflow:auto}
+#raid.scout .foot{flex:none;margin-top:6px!important}
+@media (max-height:500px){#raid.scout{align-items:stretch;justify-content:flex-end;padding:6px}#raid.scout .mbox{width:min(330px,44vw)!important;max-height:none}}
 #panel h3{margin:0 0 2px;font-size:18px}
 #panel .lv{font-size:12px;background:var(--edge);color:var(--parch);border-radius:8px;padding:1px 7px;margin-left:6px;vertical-align:middle}
 #panel .info{font-size:13px;margin:4px 0 8px;line-height:1.45}
@@ -179,7 +186,7 @@ body.inBattle #top,body.inBattle #bottom,body.inBattle #panel,body.inBattle #pla
   </div>
   <div id="bbottom"><div id="bArmy"></div><button class="bigbtn" id="bEnd">End battle</button></div>
 </div>
-<div class="modal hidden" id="raid"><div class="mbox" style="width:min(520px,94vw)"><h2>Raid <button class="btn" data-close>✗</button></h2><div id="raidBody"></div><div style="text-align:right;margin-top:10px"><button class="btn go" id="raidGo" style="font-size:16px;padding:8px 18px">⚔ Attack!</button></div></div></div>
+<div class="modal hidden" id="raid"><div class="mbox" style="width:min(520px,94vw)"><h2>Raid <button class="btn" data-close>✗</button></h2><div id="raidBody"></div><div class="foot" style="text-align:right;margin-top:10px"><button class="btn go" id="raidGo" style="font-size:16px;padding:8px 18px">⚔ Attack!</button></div></div></div>
 <div class="modal hidden" id="camp"><div class="mbox" style="width:min(860px,96vw)"><h2>🗺 Bandit Map <button class="btn" data-close>✗</button></h2><div class="small" style="margin-bottom:6px">25 set bases, each one tougher. Beat a base with at least 1 star to unlock the next. Loot is paid once; every new star pays 2 Sparks. No trophies won or lost.</div><div id="campMap"></div><div id="campInfo"></div></div></div>
 <div class="modal hidden" id="info"><div class="mbox" style="width:min(560px,94vw)"><h2><span id="infoTitle"></span><button class="btn" data-close>✗</button></h2><div id="infoBody"></div></div></div>
 <div class="modal hidden" id="result"><div class="mbox" style="width:min(420px,92vw);text-align:center"><h2 style="justify-content:center" id="resTitle">Victory!</h2><div id="resStars" class="bigstars"></div><div id="resBody"></div><button class="btn go" id="resHome" style="margin-top:12px;font-size:16px;padding:8px 18px">Return home</button></div></div>
@@ -3327,14 +3334,50 @@ function drawTroopThumb(c, type) {
 }
 let raidTarget = null;
 const randSeed = () => Math.floor(Math.random() * 1e9);
+/* Scouting: the raid menu is a panel at the bottom and the enemy base itself is drawn on the main canvas behind it (pan and zoom work, taps do nothing). */
+let SCOUT = null;
+function scoutBuildings(def) {
+  let id = 1; const out = [];
+  for (const a of def.buildings) { if (!D(a[0]) || D(a[0]).trap) continue; out.push({ id:id++, type:a[0], x:a[1], y:a[2], level:a[3], mode:a[4], alive:true, lootFill:def.dead ? 1 : 4 }); }
+  if (def.wallRing) {
+    const [a, b, wl] = def.wallRing, seen = new Set();
+    for (let i = a; i <= b; i++) for (const [x, y] of [[i, a], [i, b], [a, i], [b, i]]) { const k = x + ',' + y; if (!seen.has(k)) { seen.add(k); out.push({ id:id++, type:'wall', x, y, level:wl, alive:true }); } }
+  }
+  return out;
+}
+function startScout() {
+  SCOUT = { bl:scoutBuildings(raidTarget), prev:{ x:cam.x, y:cam.y, Z } };
+  selected = null; placing = null;
+  document.body.classList.add('scouting'); $('raid').classList.add('scout');
+  if (ch < 500) {   // short screen (phone sideways): the panel sits on the right, the base on the left
+    const pw = Math.min(330, cw * .44);
+    Z = clampZ(Math.min((cw - pw) / 1300, ch / 760) * .9); cam.x = pw / 2 / Z; cam.y = 20 * HH * 2;
+  } else { Z = clampZ(Math.min(cw / 1300, ch / 760) * .85); cam.x = 0; cam.y = 20 * HH * 2 + (ch * .12) / Z; }
+  clampCam();
+}
+function endScout() {
+  if (!SCOUT) return;
+  const pv = SCOUT.prev; SCOUT = null;
+  document.body.classList.remove('scouting'); $('raid').classList.remove('scout');
+  cam.x = pv.x; cam.y = pv.y; Z = pv.Z;
+}
+function scoutFrame() {
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = themeBg(); ctx.fillRect(0, 0, cw, ch);
+  setOrigin(); rebuildWallSet(SCOUT.bl); drawMap();
+  const items = SCOUT.bl.map(b => ({ k:b.x + b.y + D(b.type).size, b }));
+  items.sort((a, b) => a.k - b.k);
+  for (const it of items) paintBuilding(it.b, it.b.x, it.b.y);
+}
 function openRaidMenu() {
   if (!raidTarget || raidTarget.forKeep !== keepLevel()) raidTarget = makeTarget();
+  closeModals(); startScout();
   $('raid').classList.remove('hidden'); renderRaidMenu();
 }
 function nextRaidTarget() {
   const c = 50 * keepLevel();
   if (!spend('gold', c)) return;
-  raidTarget = makeTarget(); save(); renderRaidMenu(); refreshUI(true);
+  raidTarget = makeTarget(); if (SCOUT) SCOUT.bl = scoutBuildings(raidTarget); save(); renderRaidMenu(); refreshUI(true);
 }
 function renderRaidMenu() {
   const B = raidTarget, defs = {};
@@ -3479,6 +3522,48 @@ function battleFrame() {
 
 /* ---------------- frame ---------------- */
 let selected = null, floaters = [], infoOpen = false, lastBar = '';
+/* Trained troops stand around the army camps while you own them (they come back after a raid because only deployed troops leave your army). */
+function campTroops() {
+  const camps = S.buildings.filter(b => b.type === 'camp' && b.level >= 1 && !b.finishAt);
+  if (!camps.length) return [];
+  let units = [];
+  for (const t of TROOP_ORDER) for (let i = 0; i < (S.army[t] || 0); i++) units.push(t);
+  if (!units.length) return [];
+  const taken = new Uint8Array(N * N), mark = (o, sz) => { for (let x = o.x; x < o.x + sz; x++) for (let y = o.y; y < o.y + sz; y++) if (x >= 0 && y >= 0 && x < N && y < N) taken[x + y * N] = 1; };
+  for (const b of S.buildings) mark(b, D(b.type).size);
+  for (const o of S.obstacles) mark(o, o.size);
+  const cs = D('camp').size;
+  const slots = camps.map((c, ci) => {
+    const cx = c.x + cs / 2, cy = c.y + cs / 2, list = [];
+    for (const [r, n] of [[cs / 2 + .8, 8], [cs / 2 + 1.7, 12]]) for (let k = 0; k < n; k++) {
+      const a = Math.PI * 2 * k / n + ci * .7, gx = cx + Math.cos(a) * r, gy = cy + Math.sin(a) * r;
+      if (gx < .3 || gy < .3 || gx > N - .3 || gy > N - .3 || taken[Math.floor(gx) + Math.floor(gy) * N]) continue;
+      list.push([gx, gy]);
+    }
+    return list;
+  });
+  const total = slots.reduce((a, l) => a + l.length, 0);
+  if (!total) return [];
+  if (units.length > total) units = Array.from({ length:total }, (_, i) => units[Math.floor(i * units.length / total)]);
+  const used = camps.map(() => 0), out = [];
+  units.forEach((type, i) => {
+    let ci = i % camps.length;
+    for (let tries = 0; tries < camps.length && used[ci] >= slots[ci].length; tries++) ci = (ci + 1) % camps.length;
+    if (used[ci] >= slots[ci].length) return;
+    const [gx, gy] = slots[ci][used[ci]++];
+    out.push({ type, gx, gy, face:i % 2 ? 1 : -1, i });
+  });
+  return out;
+}
+function drawCampTroop(c) {
+  const T = TROOPS[c.type], e = troopSprite(c.type, lvOf(c.type), 'i');
+  if (!e.ready) return;
+  const lift = T.fly ? FLY_Z * .5 + Math.sin(performance.now() / 380 + c.i) * 3 : 0;
+  const [x, y] = P(c.gx, c.gy, lift), h = T.h * Z * .9, w = h * 120 / 138;
+  ctx.save(); ctx.translate(x, y); if (c.face < 0) ctx.scale(-1, 1);
+  ctx.drawImage(e.img, -w / 2, -h * 130 / 138, w, h);
+  ctx.restore();
+}
 function floater(o, text, color) { floaters.push({ gx:o.x + sizeOf(o) / 2, gy:o.y + sizeOf(o) / 2, h:HEIGHT[o.type] || 40, text, color, t0:performance.now() }); }
 
 function drawMap() {
@@ -3519,6 +3604,7 @@ function drawBubble(sx, sy, res, full) {
 
 function frame() {
   if (BT) { battleFrame(); requestAnimationFrame(frame); return; }
+  if (SCOUT) { scoutFrame(); requestAnimationFrame(frame); return; }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.fillStyle = themeBg(); ctx.fillRect(0, 0, cw, ch);
   setOrigin();
@@ -3538,11 +3624,13 @@ function frame() {
   const items = [];
   for (const b of S.buildings) if (!(placing && placing.moveId === b.id)) items.push({ k:b.x + b.y + D(b.type).size, b });
   for (const o of S.obstacles) items.push({ k:o.x + o.y + o.size, o });
+  for (const c of campTroops()) items.push({ k:c.gx + c.gy, ct:c });
   if (placing) { const s = D(placing.type).size; items.push({ k:placing.x + placing.y + s, ghost:true }); }
   items.sort((a, b) => a.k - b.k);
   for (const it of items) {
     if (it.b) paintBuilding(it.b, it.b.x, it.b.y);
     else if (it.o) paintObstacle(it.o);
+    else if (it.ct) drawCampTroop(it.ct);
     else {
       ctx.globalAlpha = 0.75;
       const mv = placing.moveId ? S.buildings.find(b => b.id === placing.moveId) : null;
@@ -3654,6 +3742,7 @@ function moveGhostTo(g) {
 }
 function tap(sx, sy, ptype) {
   if (performance.now() - lastPinch < 350) return;   // a zoom must never count as a tap or a deploy
+  if (SCOUT) return;
   const g = screenToGrid(sx, sy);
   if (BT) { if (BT.replay) return; if (BT.sel.startsWith('spell:')) castSpell(BT.sel.slice(6), g.x, g.y); else deployAt(g.x, g.y); return; }
   if (placing) {
@@ -3881,7 +3970,7 @@ $('shopCards').addEventListener('click', e => {
   if (t > 0 && builderFree() < 1) { toast('All builders are busy.'); return; }
   startPlacing(type);
 });
-function closeModals() { for (const m of document.querySelectorAll('.modal')) m.classList.add('hidden'); }
+function closeModals() { endScout(); for (const m of document.querySelectorAll('.modal')) m.classList.add('hidden'); }
 for (const b of document.querySelectorAll('[data-close]')) b.onclick = closeModals;
 for (const m of document.querySelectorAll('.modal')) m.addEventListener('click', e => { if (e.target === m && m.id !== 'result') closeModals(); });
 $('shopBtn').onclick = openShop;
