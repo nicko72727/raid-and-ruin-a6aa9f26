@@ -30,7 +30,11 @@ canvas{display:block;touch-action:none;position:fixed;inset:0}
 .bigbtn .s{display:block;font-size:10px;font-weight:normal}
 .btngroup{display:flex;gap:8px}
 #panel{position:fixed;left:50%;transform:translateX(-50%);bottom:76px;width:min(560px,96vw);background:var(--parch);border:3px solid var(--edge);border-radius:16px;padding:10px 12px;box-shadow:0 5px 0 rgba(0,0,0,.3);z-index:6}
-#panel.hidden,#placebar.hidden,.modal.hidden{display:none}
+#panel.hidden,#placebar.hidden,.modal.hidden,#abar.hidden{display:none}
+#panel.withbar{bottom:128px}
+#abar{position:fixed;left:50%;transform:translateX(-50%);bottom:76px;max-width:96vw;background:var(--parch);border:3px solid var(--edge);border-radius:14px;padding:6px 8px;display:flex;gap:6px;align-items:center;justify-content:center;flex-wrap:wrap;z-index:6;box-shadow:0 5px 0 rgba(0,0,0,.3)}
+#abar .nm{font-weight:bold;font-size:14px;margin:0 4px}
+#abar .btn.dim{opacity:.55}
 #panel h3{margin:0 0 2px;font-size:18px}
 #panel .lv{font-size:12px;background:var(--edge);color:var(--parch);border-radius:8px;padding:1px 7px;margin-left:6px;vertical-align:middle}
 #panel .info{font-size:13px;margin:4px 0 8px;line-height:1.45}
@@ -63,7 +67,7 @@ canvas{display:block;touch-action:none;position:fixed;inset:0}
 #dev{position:fixed;right:10px;top:64px;background:rgba(0,0,0,.6);color:#fff;padding:6px;border-radius:8px;font-size:12px;z-index:7;display:none;gap:4px;flex-direction:column}
 #dev button{font-size:12px}
 .small{font-size:12px;opacity:.8}
-body.inBattle #top,body.inBattle #bottom,body.inBattle #panel,body.inBattle #placebar{display:none!important}
+body.inBattle #top,body.inBattle #bottom,body.inBattle #panel,body.inBattle #placebar,body.inBattle #abar{display:none!important}
 #bhud.hidden{display:none}
 #btop{position:fixed;top:8px;left:8px;right:8px;display:flex;gap:8px;flex-wrap:wrap;z-index:5;pointer-events:none}
 #bbottom{position:fixed;bottom:10px;left:10px;right:10px;display:flex;justify-content:space-between;align-items:flex-end;z-index:5;gap:10px;pointer-events:none}
@@ -129,6 +133,7 @@ body.inBattle #top,body.inBattle #bottom,body.inBattle #panel,body.inBattle #pla
   <div class="chip" style="min-width:90px"><span class="ico spark"></span><div class="v"><span id="sparks">0</span><small>Sparks</small></div></div>
 </div>
 <div id="panel" class="hidden"></div>
+<div id="abar" class="hidden"></div>
 <div id="placebar" class="hidden"><span id="placeText">Placing</span><button class="btn go" id="placeOk">✓ Place</button><button class="btn" id="placeCancel">✗ Cancel</button></div>
 
 <div id="bottom">
@@ -3473,7 +3478,7 @@ function battleFrame() {
 }
 
 /* ---------------- frame ---------------- */
-let selected = null, floaters = [];
+let selected = null, floaters = [], infoOpen = false, lastBar = '';
 function floater(o, text, color) { floaters.push({ gx:o.x + sizeOf(o) / 2, gy:o.y + sizeOf(o) / 2, h:HEIGHT[o.type] || 40, text, color, t0:performance.now() }); }
 
 function drawMap() {
@@ -3660,7 +3665,9 @@ function tap(sx, sy, ptype) {
     return;
   }
   const o = objectAt(g.x, g.y);
-  if (o && o.type && COLLECTORS[o.type] && stored(o) >= 1) { collect(o); save(); }
+  // a collector with loot ready: collect straight away, no menu
+  if (o && o.type && COLLECTORS[o.type] && stored(o) >= 1 && collect(o) > 0) { save(); selected = null; refreshUI(true); return; }
+  infoOpen = false;
   selected = o || null;
   refreshUI(true);
 }
@@ -3693,6 +3700,27 @@ function keepUnlocks(K) {
   return out;
 }
 
+const ACT_TAB = { barracks:'train', camp:'train', lab:'lab', forge:'spells', sbarracks:'train', sforge:'spells', altar_w:'heroes', altar_h:'heroes' };
+const ACT_LABEL = { train:'Train', lab:'Research', heroes:'Heroes', spells:'Spells' };
+function abarHTML() {
+  if (!selected) return '';
+  const o = selected;
+  if (!o.type) {
+    const busy = !!o.clearAt;
+    return `<span class="nm">${o.kind === 'tree' ? 'Tree' : 'Rock'}</span>` + (busy ? `<button class="btn spark" data-act="finish">Finish now<span class="s">⚡ <span data-spark="${o.id}"></span></span></button>`
+      : `<button class="btn go" data-act="clear">Clear<span class="s">${resIco(o.res)} ${fmt(o.cost)}</span></button>`) + `<button class="btn" data-act="close">✗</button>`;
+  }
+  const d = D(o.type), lv = o.level, u = canUpgrade(o), to = lv + 1, b = [];
+  b.push(`<span class="nm">${d.name}${lv >= 1 ? ' · L' + lv : ''}</span>`);
+  b.push(`<button class="btn" data-act="info">ℹ Info</button>`);
+  if (lv >= 1 && !o.finishAt && !u.max) { const c = costFor(o.type, to); b.push(`<button class="btn go ${u.ok ? '' : 'dim'}" data-act="upgrade">⬆ Upgrade<span class="s">${resIco(c.res)} ${fmt(c.amt)}</span></button>`); }
+  if (o.finishAt) b.push(`<button class="btn spark" data-act="finish">Finish now<span class="s">⚡ <span data-spark="${o.id}"></span></span></button>`);
+  const atab = ACT_TAB[o.type];
+  if (atab && lv >= 1) b.push(`<button class="btn go" data-act="army:${atab}">${ACT_LABEL[atab]}</button>`);
+  if (d.aimable && lv >= 1) b.push(`<button class="btn" data-act="aim">${o.mode === 'air' ? '✈ Air' : '⛰ Ground'}</button>`);
+  b.push(`<button class="btn" data-act="move">Move</button><button class="btn" data-act="close">✗</button>`);
+  return b.join('');
+}
 let lastPanel = '';
 function panelHTML() {
   if (!selected) return '';
@@ -3736,7 +3764,7 @@ function panelHTML() {
   } else if (u.max) up = `<span class="small">Max level.</span>`;
   const fin = o.finishAt ? `<button class="btn spark" data-act="finish">Finish now<span class="s">⚡ <span data-spark="${o.id}"></span></span></button>` : '';
   const col = COLLECTORS[o.type] && lv >= 1 && !o.finishAt ? `<button class="btn" data-act="collect">Collect</button>` : '';
-  const atab = { barracks:'train', camp:'train', lab:'lab', forge:'spells', sbarracks:'train', sforge:'spells', altar_w:'heroes', altar_h:'heroes' }[o.type];
+  const atab = ACT_TAB[o.type];
   const armyB = atab && lv >= 1 ? `<button class="btn go" data-act="army:${atab}">${atab === 'train' ? 'Train troops' : atab === 'lab' ? 'Research' : atab === 'heroes' ? 'Heroes' : 'Brew spells'}</button>` : '';
   return `<h3>${d.name}<span class="lv">${lv >= 1 ? 'Level ' + lv : 'Building'}</span></h3>
     <div class="info">${info}</div>
@@ -3768,7 +3796,11 @@ function refreshUI(force) {
       `${D(placing.type).name} · ${resIco(c.res)} ${fmt(c.amt)}${placing.type === 'wall' ? ` · ${countOf('wall')}/${allowedCount('wall', K)}` : ''}`;
   } else $('placebar').classList.add('hidden');
   // panel
-  const html = placing ? '' : panelHTML();
+  if (!selected) infoOpen = false;
+  const html = placing || !infoOpen ? '' : panelHTML();
+  const bhtml = placing ? '' : abarHTML();
+  if (bhtml !== lastBar || force) { if (bhtml !== lastBar) $('abar').innerHTML = bhtml; lastBar = bhtml; $('abar').classList.toggle('hidden', !bhtml); }
+  $('panel').classList.toggle('withbar', !!bhtml);
   if (html !== lastPanel || force) {
     if (html !== lastPanel) $('panel').innerHTML = html;
     lastPanel = html;
@@ -3776,13 +3808,13 @@ function refreshUI(force) {
   }
   // live numbers
   for (const el of $('panel').querySelectorAll('[data-stored]')) { const b = S.buildings.find(b => b.id == el.dataset.stored); if (b) el.textContent = fmt(stored(b)); }
-  for (const el of $('panel').querySelectorAll('[data-spark]')) {
+  for (const el of [...$('panel').querySelectorAll('[data-spark]'), ...$('abar').querySelectorAll('[data-spark]')]) {
     const o = [...S.buildings, ...S.obstacles].find(b => b.id == el.dataset.spark);
     if (o) el.textContent = sparkCost(((o.finishAt || o.clearAt) - now()) / 1000);
   }
   refreshArmyLive();
 }
-$('panel').addEventListener('click', e => {
+function actClick(e) {
   const btn = e.target.closest('[data-act]'); if (!btn || !selected) return;
   const a = btn.dataset.act, o = selected;
   if (a === 'upgrade') startUpgrade(o);
@@ -3792,9 +3824,12 @@ $('panel').addEventListener('click', e => {
   else if (a === 'clear') clearObstacle(o);
   else if (a === 'aim') { o.mode = o.mode === 'air' ? 'ground' : 'air'; save(); }
   else if (a.startsWith('army:')) { openArmy(a.slice(5)); return; }
+  else if (a === 'info') infoOpen = !infoOpen;
   else if (a === 'close') selected = null;
   refreshUI(true);
-});
+}
+$('panel').addEventListener('click', actClick);
+$('abar').addEventListener('click', actClick);
 $('placeOk').onclick = confirmPlace;
 $('placeCancel').onclick = cancelPlace;
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (placing) cancelPlace(); else { selected = null; closeModals(); refreshUI(true); } } });
