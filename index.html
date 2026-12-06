@@ -106,10 +106,15 @@ body.inBattle #top,body.inBattle #bottom,body.inBattle #panel,body.inBattle #pla
 #trophyChip{pointer-events:auto;cursor:pointer}
 #campMap svg text{user-select:none}
 .bigbtn.glow{box-shadow:0 0 0 3px #ffe066,0 0 14px #ffd23a}
+#rotate{position:fixed;inset:0;z-index:100;background:#3d6b2a;color:var(--parch);display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;font-weight:bold;font-size:20px;padding:20px}
+#rotate .ph{font-size:64px;display:inline-block;animation:rot 1.8s ease-in-out infinite}
+@keyframes rot{0%,30%{transform:rotate(0)}70%,100%{transform:rotate(-90deg)}}
+@media (orientation:portrait) and (pointer:coarse){#rotate{display:flex}}
 </style>
 </head>
 <body>
 <canvas id="cv"></canvas>
+<div id="rotate"><div class="ph">📱</div><div>Turn your phone sideways to play</div></div>
 
 <div id="top">
   <div class="chip"><span class="ico build"></span><div class="v"><span id="builders">0/0</span><small>Builders free</small></div></div>
@@ -602,7 +607,18 @@ function resize() {
   cw = innerWidth; ch = innerHeight;
   cv.width = cw * dpr; cv.height = ch * dpr; cv.style.width = cw + 'px'; cv.style.height = ch + 'px';
 }
-window.addEventListener('resize', resize); resize();
+const portraitBlock = () => matchMedia('(orientation: portrait) and (pointer: coarse)').matches;
+function resetPointers() { pointers.clear(); drag = null; pinch = null; clearHold(); }
+function onRotate() {
+  resetPointers(); resize();
+  // iOS reports the old size for a moment after a rotate, so measure again
+  setTimeout(resize, 150); setTimeout(resize, 450); setTimeout(() => { resize(); clampCam(); }, 900);
+}
+window.addEventListener('resize', resize); window.addEventListener('orientationchange', onRotate);
+matchMedia('(orientation: portrait)').addEventListener('change', onRotate);
+if (window.visualViewport) visualViewport.addEventListener('resize', () => setTimeout(resize, 60));
+document.addEventListener('visibilitychange', () => { if (document.hidden) resetPointers(); });
+resize();
 Z = cw < 700 ? 0.65 : 1;
 function setOrigin() { ox = cw / 2 - cam.x * Z; oy = ch / 2 - cam.y * Z; }
 function P(gx, gy, z = 0) { return [(gx - gy) * HW * Z + ox, (gx + gy) * HH * Z + oy - z * Z]; }
@@ -2234,7 +2250,7 @@ const lvOf = t => { const T = TROOPS[t]; if (T && T.hero) return heroTier(t); if
 const builtOf = type => S.buildings.filter(b => b.type === type && b.level >= 1);
 const topLv = type => Math.max(0, ...S.buildings.filter(b => b.type === type).map(b => b.level));
 const barracksLv = () => topLv('barracks'), labLv = () => topLv('lab'), forgeLv = () => topLv('forge');
-const trainSpeed = () => Math.max(1, builtOf('barracks').length);
+const trainSpeed = () => Math.max(1, builtOf('barracks').filter(b => !b.finishAt).length);   // a barracks being upgraded can't train, so it doesn't count
 const housingOf = bag => Object.entries(bag).reduce((a, [k, n]) => a + (TROOPS[k] ? TROOPS[k].housing * n : 0), 0);
 const queuedHousing = () => S.trainQ.reduce((a, k) => a + TROOPS[k].housing, 0);
 const armyCap = () => builtOf('camp').reduce((a, b) => a + D('camp').cap[b.level - 1], 0);
@@ -2849,7 +2865,7 @@ const DEFENCE_TYPES = { cannon:1, bowtower:1, mortar:1, skyshot:1, spire:1, ball
 const BHP = { keep:1500, goldmine:400, manawell:400, goldstore:600, manastore:600, hut:250, barracks:420, camp:300, cannon:460, bowtower:420, mortar:440, wall:250, lab:450, forge:450, skyshot:520, spire:480, ballista:700, ember:650, drill:450, vault:700, sbarracks:450, sforge:450, altar_w:500, altar_h:500 };
 const bldHp = (t, lv) => Math.round(BHP[t] * Math.pow(t === 'wall' ? 1.4 : 1.22, lv - 1));
 const RELOAD = { cannon:.8, bowtower:.5, mortar:5, skyshot:1, spire:1.1, ballista:.2 };
-const WALL_COST = 7;
+const WALL_COST = 7, WALL_COST_AVOID = 40;   // troops not after walls walk a long way round a gap before they break a wall
 const BANDIT_HOLD = {
   name:'Bandit Hold', keep:3, gold:9000, mana:9000,
   buildings:[['keep', 18, 18, 3], ['goldstore', 14, 18, 3], ['goldstore', 14, 23, 2], ['manastore', 23, 18, 3],
@@ -3020,6 +3036,7 @@ function findPath(t, tgt) {
   const blocked = c => { const o = occ[c]; return o && o.alive && o.type !== 'wall'; };
   const isWall = c => { const o = occ[c]; return o && o.alive && o.type === 'wall'; };
   const h = c => Math.max(0, distToRect((c % N) + .5, ((c / N) | 0) + .5, tgt) - range);
+  const wallCost = T.target === 'wall' ? WALL_COST : WALL_COST_AVOID;
   const heap = [];
   const push = (c, f) => { heap.push([f, c]); let i = heap.length - 1; while (i > 0) { const p2 = (i - 1) >> 1; if (heap[p2][0] <= heap[i][0]) break; [heap[p2], heap[i]] = [heap[i], heap[p2]]; i = p2; } };
   const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
@@ -3035,7 +3052,7 @@ function findPath(t, tgt) {
       const nx = cx + dx, ny = cy + dy; if (nx < 0 || ny < 0 || nx >= N || ny >= N) continue;
       const n = nx + ny * N; if (closed[n] || blocked(n)) continue;
       if (dx && dy) { const a = cx + dx + cy * N, b = cx + (cy + dy) * N; if (blocked(a) || blocked(b) || isWall(a) || isWall(b)) continue; }
-      const cost = (dx && dy ? 1.414 : 1) + (isWall(n) ? WALL_COST : 0);
+      const cost = (dx && dy ? 1.414 : 1) + (isWall(n) ? wallCost : 0);
       const ng = gS[c] + cost;
       if (ng < gS[n]) { gS[n] = ng; came[n] = c; push(n, ng + h(n)); }
     }
@@ -3366,10 +3383,10 @@ function hpBar(x, y, w, f, col) {
 }
 function battleFrame() {
   const pn = performance.now();
-  const dt = Math.min(.1, BT.last ? (pn - BT.last) / 1000 : 0); BT.last = pn;
+  const dt = portraitBlock() ? 0 : Math.min(.1, BT.last ? (pn - BT.last) / 1000 : 0); BT.last = pn;
   BT.acc += dt;
   let n = 0; while (BT.acc >= 1 / 60 && n++ < 8) { battleStep(1 / 60); BT.acc -= 1 / 60; }
-  if (BT.hold && BT.hold.active && !BT.sel.startsWith('spell:') && pn - BT.hold.lastDrop > 110) { BT.hold.lastDrop = pn; deployAt(BT.hold.gx + (Math.random() - .5) * .6, BT.hold.gy + (Math.random() - .5) * .6, true); }
+  if (BT.hold && BT.hold.active && !pinch && !BT.sel.startsWith('spell:') && pn - BT.hold.lastDrop > 110) { BT.hold.lastDrop = pn; deployAt(BT.hold.gx + (Math.random() - .5) * .6, BT.hold.gy + (Math.random() - .5) * .6, true); }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.fillStyle = themeBg(); ctx.fillRect(0, 0, cw, ch);
   setOrigin();
@@ -3561,14 +3578,15 @@ function frame() {
 
 /* ---------------- input ---------------- */
 const pointers = new Map();
-let drag = null, pinch = null;
+let drag = null, pinch = null, lastPinch = 0;
 cv.addEventListener('pointerdown', e => {
   cv.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId, { x:e.clientX, y:e.clientY });
   if (pointers.size === 2) {
     const [a, b] = [...pointers.values()];
-    pinch = { d:Math.hypot(a.x - b.x, a.y - b.y), z:Z }; drag = null; return;
+    pinch = { d:Math.hypot(a.x - b.x, a.y - b.y), z:Z }; drag = null; clearHold(); lastPinch = performance.now(); return;
   }
+  if (pointers.size > 2) return;
   const g = screenToGrid(e.clientX, e.clientY);
   let onGhost = false;
   if (placing) { const s = D(placing.type).size; onGhost = g.x >= placing.x && g.x < placing.x + s && g.y >= placing.y && g.y < placing.y + s; }
@@ -3579,7 +3597,7 @@ cv.addEventListener('pointermove', e => {
   if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { x:e.clientX, y:e.clientY });
   if (pinch && pointers.size === 2) {
     const [a, b] = [...pointers.values()];
-    Z = clampZ(pinch.z * Math.hypot(a.x - b.x, a.y - b.y) / pinch.d); return;
+    Z = clampZ(pinch.z * Math.hypot(a.x - b.x, a.y - b.y) / pinch.d); lastPinch = performance.now(); return;
   }
   if (!drag) {
     // mouse hover moves the ghost
@@ -3605,13 +3623,13 @@ function startHold(g) { clearHold(); BT.hold = { active:false, gx:g.x, gy:g.y, l
 function clearHold() { if (BT && BT.hold) { clearTimeout(BT.hold.timer); BT.hold = null; } }
 function endPointer(e) {
   pointers.delete(e.pointerId);
-  if (pinch) { if (pointers.size < 2) pinch = null; drag = null; return; }
+  if (pinch) { if (pointers.size < 2) pinch = null; drag = null; clearHold(); lastPinch = performance.now(); return; }
   const wasHold = !!(BT && BT.hold && BT.hold.active); clearHold();
   if (drag && !drag.moved && !wasHold) tap(e.clientX, e.clientY, drag.type);
   drag = null;
 }
 cv.addEventListener('pointerup', endPointer);
-cv.addEventListener('pointercancel', e => { pointers.delete(e.pointerId); drag = null; pinch = null; });
+cv.addEventListener('pointercancel', e => { pointers.delete(e.pointerId); drag = null; pinch = null; clearHold(); });
 cv.addEventListener('wheel', e => {
   e.preventDefault();
   const before = screenToGrid(e.clientX, e.clientY);
@@ -3630,6 +3648,7 @@ function moveGhostTo(g) {
   placing.y = clampI(Math.floor(g.y - s / 2 + .5), 0, N - s);
 }
 function tap(sx, sy, ptype) {
+  if (performance.now() - lastPinch < 350) return;   // a zoom must never count as a tap or a deploy
   const g = screenToGrid(sx, sy);
   if (BT) { if (BT.replay) return; if (BT.sel.startsWith('spell:')) castSpell(BT.sel.slice(6), g.x, g.y); else deployAt(g.x, g.y); return; }
   if (placing) {
