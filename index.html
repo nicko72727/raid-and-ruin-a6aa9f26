@@ -36,6 +36,13 @@ canvas{display:block;touch-action:none;position:fixed;inset:0}
 #abar .nm{font-weight:bold;font-size:14px;margin:0 4px}
 #abar .btn.dim{opacity:.55}
 body.scouting #top,body.scouting #bottom,body.scouting #panel,body.scouting #abar,body.scouting #placebar,body.scouting #res{display:none!important}
+body.editing #bottom,body.editing #panel,body.editing #abar,body.editing #placebar{display:none!important}
+#ebar{position:fixed;left:50%;transform:translateX(-50%);bottom:8px;width:max-content;max-width:98vw;background:var(--parch);border:3px solid var(--edge);border-radius:14px;padding:6px 8px;display:flex;gap:6px;align-items:center;justify-content:center;flex-wrap:wrap;z-index:6;box-shadow:0 5px 0 rgba(0,0,0,.3)}
+#ehint{position:fixed;left:50%;transform:translateX(-50%);bottom:68px;width:max-content;background:rgba(40,25,10,.85);color:#fff6dc;font:bold 12px "Trebuchet MS",sans-serif;padding:4px 10px;border-radius:10px;z-index:6;pointer-events:none;text-align:center;max-width:94vw}
+#ebar.hidden,#ehint.hidden{display:none}
+#layouts .slot{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 4px;border-bottom:1px solid rgba(0,0,0,.15)}
+#layouts .sb{display:flex;gap:6px;flex:none}
+#layouts .small{font-size:12px;opacity:.75}
 #raid.scout{background:none;pointer-events:none;align-items:flex-end;padding-bottom:6px}
 #raid.scout .mbox{pointer-events:auto;width:min(720px,96vw)!important;max-height:44vh;padding:8px 12px;display:flex;flex-direction:column;overflow:hidden}
 #raid.scout .mbox h2{margin:0 0 4px;flex:none;font-size:16px}
@@ -150,6 +157,8 @@ body.inBattle #top,body.inBattle #bottom,body.inBattle #panel,body.inBattle #pla
 </div>
 <div id="panel" class="hidden"></div>
 <div id="abar" class="hidden"></div>
+<div id="ehint" class="hidden"></div>
+<div id="ebar" class="hidden"></div>
 <div id="placebar" class="hidden"><span id="placeText">Placing</span><button class="btn go" id="placeOk">✓ Place</button><button class="btn" id="placeCancel">✗ Cancel</button></div>
 
 <div id="bottom">
@@ -158,12 +167,18 @@ body.inBattle #top,body.inBattle #bottom,body.inBattle #panel,body.inBattle #pla
     <button class="bigbtn" id="armyBtn">🛡 Army<span class="s">train · spells · lab</span></button>
   </div>
   <div class="btngroup">
+    <button class="bigbtn" id="editBtn">✏<span class="s">edit</span></button>
     <button class="bigbtn" id="achBtn">🏅<span class="s" id="achBadge">goals</span></button>
     <button class="bigbtn" id="logBtn">📜<span class="s" id="logBadge">log</span></button>
     <button class="bigbtn" id="settingsBtn">⚙</button>
     <button class="bigbtn" id="shopBtn">🛒 Shop</button>
   </div>
 </div>
+
+<div class="modal hidden" id="layouts"><div class="mbox" style="width:min(480px,94vw)">
+  <h2>Layouts <button class="btn" data-close>✗</button></h2>
+  <div id="layBody"></div>
+</div></div>
 
 <div class="modal hidden" id="shop"><div class="mbox">
   <h2>Shop <button class="btn" data-close>✗</button></h2>
@@ -437,7 +452,7 @@ function maxLevelFor(type, K) {
   return Math.min(d.maxLv, K - d.unlock + 2);
 }
 const allowedCount = (type, K) => D(type).counts[K - 1] || 0;
-const countOf = type => S.buildings.filter(b => b.type === type).length;
+const countOf = type => S.buildings.filter(b => b.type === type).length + (type === 'wall' ? (S.wallStash || []).length : 0);   // walls in hand still count as owned
 function costFor(type, toLevel) {
   const d = D(type);
   if (type === 'hut') return { res:'gold', amt:d.hutCost[countOf('hut')] ?? 99999 };
@@ -618,6 +633,127 @@ function confirmPlace() {
 }
 let lastWall = null;
 function cancelPlace() { placing = null; lastWall = null; refreshUI(true); }
+
+/* ---------------- edit mode ----------------
+   ✏ Edit: drag buildings around, lay or pick up walls by dragging across the ground, save/load layouts.
+   Picked-up walls go "in hand" (S.wallStash, a list of levels) and can be laid again for free. */
+let EDIT = null;   // {mode:'move'|'wall'|'erase', sel, stroke, warned, dirty}
+const stashOf = () => S.wallStash || (S.wallStash = []);
+const escH = t => String(t).replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
+function snapLayout(name) {
+  const pos = {};
+  for (const b of S.buildings) pos[b.id] = [b.x, b.y];
+  return { name, at:Date.now(), pos, n:S.buildings.length };
+}
+function applyLayout(L) {
+  const occ = new Uint8Array(N * N);
+  const mark = (x, y, s) => { for (let i = x; i < x + s; i++) for (let j = y; j < y + s; j++) occ[i * N + j] = 1; };
+  const free = (x, y, s) => { if (x < 0 || y < 0 || x + s > N || y + s > N) return false; for (let i = x; i < x + s; i++) for (let j = y; j < y + s; j++) if (occ[i * N + j]) return false; return true; };
+  for (const o of S.obstacles) mark(o.x, o.y, sizeOf(o));
+  const lost = [];
+  for (const b of S.buildings) if (L.pos[b.id]) {
+    const [x, y] = L.pos[b.id], s = D(b.type).size;
+    if (free(x, y, s)) { b.x = x; b.y = y; mark(x, y, s); } else lost.push(b);
+  }
+  for (const b of S.buildings) if (!L.pos[b.id]) {   // built since the layout was saved: stay put unless the layout needs the spot
+    const s = D(b.type).size;
+    if (free(b.x, b.y, s)) mark(b.x, b.y, s); else lost.push(b);
+  }
+  for (const b of lost) {
+    const s = D(b.type).size; let done = false;
+    for (let r = 0; r < N && !done; r++) for (let dx = -r; dx <= r && !done; dx++) for (let dy = -r; dy <= r && !done; dy++) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+      if (free(b.x + dx, b.y + dy, s)) { b.x += dx; b.y += dy; mark(b.x, b.y, s); done = true; }
+    }
+  }
+  return lost.length;
+}
+function renderLayouts() {
+  const L = S.layouts || (S.layouts = []), rows = [];
+  const when = l => new Date(l.at).toLocaleDateString('en-NZ', { day:'numeric', month:'short' }) + ' ' + new Date(l.at).toLocaleTimeString('en-NZ', { hour:'2-digit', minute:'2-digit' });
+  for (let i = 0; i < 5; i++) {
+    const l = L[i];
+    rows.push(`<div class="slot"><div><b>${l ? escH(l.name) : 'Empty slot ' + (i + 1)}</b><div class="small">${l ? when(l) + ' · ' + l.n + ' buildings and walls' : 'Nothing saved here yet'}</div></div>
+      <div class="sb"><button class="btn go" data-lsave="${i}">Save here</button>${l ? `<button class="btn" data-lload="${i}">Load</button><button class="btn warn" data-ldel="${i}">✗</button>` : ''}</div></div>`);
+  }
+  if (S.layoutPrev) rows.push(`<div class="slot"><div><b>${escH(S.layoutPrev.name)}</b><div class="small">${when(S.layoutPrev)} · automatic undo copy</div></div><div class="sb"><button class="btn" data-lload="prev">Load</button></div></div>`);
+  $('layBody').innerHTML = rows.join('') + `<div class="small" style="margin-top:8px">A layout remembers where every building and wall stands. Anything built since is kept where it is (or moved to the nearest free spot).</div>`;
+}
+function enterEdit() {
+  closeModals(); selected = null; placing = null; infoOpen = false;
+  S.layoutPrev = snapLayout('Before this edit session');
+  EDIT = { mode:'move', sel:null, stroke:null, warned:false, dirty:false };
+  document.body.classList.add('editing');
+  $('ebar').classList.remove('hidden'); $('ehint').classList.remove('hidden');
+  renderEbar(); refreshUI(true);
+}
+function exitEdit() {
+  const h = stashOf().length;
+  if (h && !confirm(`You still have ${h} wall${h > 1 ? 's' : ''} in hand. They are not defending your village until you lay them. Leave edit mode anyway?`)) return;
+  EDIT = null; placing = null; selected = null;
+  document.body.classList.remove('editing'); $('ebar').classList.add('hidden'); $('ehint').classList.add('hidden');
+  save(); refreshUI(true);
+}
+const EHINT = { move:'Drag a building to move it · drag empty ground to scroll', wall:'Drag across the ground to lay walls · two fingers to scroll and zoom', erase:'Drag across walls to pick them up (free to lay again) · two fingers to scroll and zoom' };
+function renderEbar() {
+  if (!EDIT) return;
+  const K = keepLevel(), m = EDIT.mode, h = stashOf().length;
+  $('ebar').innerHTML = `<button class="btn ${m === 'move' ? 'go' : ''}" data-e="move">✋ Move</button>` +
+    `<button class="btn ${m === 'wall' ? 'go' : ''}" data-e="wall">🧱 Walls<span class="s">${countOf('wall')}/${allowedCount('wall', K)}${h ? ' · ' + h + ' in hand' : ''}</span></button>` +
+    `<button class="btn ${m === 'erase' ? 'go' : ''}" data-e="erase">🧹 Pick up<span class="s">walls</span></button>` +
+    `<button class="btn" data-e="layouts">💾 Layouts</button><button class="btn go" data-e="done">✔ Done</button>`;
+  $('ehint').textContent = EHINT[m];
+}
+function brushCell(x, y) {
+  if (x < 0 || y < 0 || x >= N || y >= N) return;
+  const warn = msg => { if (!EDIT.warned) { EDIT.warned = true; toast(msg); } };
+  if (EDIT.mode === 'erase') {
+    const w = S.buildings.find(b => b.type === 'wall' && b.x === x && b.y === y && b.level >= 1 && !b.finishAt);
+    if (w) { S.buildings.splice(S.buildings.indexOf(w), 1); stashOf().push(w.level); EDIT.dirty = true; }
+    return;
+  }
+  if (!areaFree(x, y, 1)) return;
+  const st = stashOf();
+  if (st.length) { st.sort((a, b) => a - b); addB('wall', x, y, st.pop()); EDIT.dirty = true; return; }
+  const K = keepLevel(), c = costFor('wall', 1);
+  if (countOf('wall') >= allowedCount('wall', K)) return warn(`All ${allowedCount('wall', K)} walls are placed. More come with higher Keep levels.`);
+  if (S.gold < c.amt) return warn(`New walls cost ${fmt(c.amt)} gold each.`);
+  S.gold -= c.amt; addB('wall', x, y, 1); EDIT.dirty = true;
+}
+function brushTo(g) {
+  const fx = Math.floor(g.x), fy = Math.floor(g.y), st = EDIT.stroke;
+  if (!st) { EDIT.stroke = { x:fx, y:fy }; brushCell(fx, fy); return; }
+  const n = Math.max(Math.abs(fx - st.x), Math.abs(fy - st.y));
+  for (let i = 1; i <= n; i++) brushCell(Math.round(st.x + (fx - st.x) * i / n), Math.round(st.y + (fy - st.y) * i / n));
+  st.x = fx; st.y = fy;
+}
+function endStroke() {
+  EDIT.stroke = null; EDIT.warned = false;
+  if (EDIT.dirty) { EDIT.dirty = false; save(); renderEbar(); refreshUI(); }
+}
+function editAbort() { placing = null; drag = null; if (EDIT.stroke) endStroke(); }
+function editUp(e) {
+  const d = drag;
+  if (EDIT.mode === 'move') {
+    if (placing) {
+      if (placeValid()) { const b = S.buildings.find(b => b.id === placing.moveId); b.x = placing.x; b.y = placing.y; EDIT.sel = b; save(); }
+      else toast("Can't put it there, so it went back.");
+      placing = null;
+    } else if (!d.moved) EDIT.sel = d.pick || null;
+    selected = EDIT.sel;
+  } else {
+    if (!d.moved) brushTo(screenToGrid(e.clientX, e.clientY));
+    endStroke();
+  }
+}
+function drawEditGrid() {
+  ctx.strokeStyle = 'rgba(255,255,255,.16)'; ctx.lineWidth = 1; ctx.beginPath();
+  for (let i = 0; i <= N; i++) {
+    let a = P(i, 0), b = P(i, N); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]);
+    a = P(0, i); b = P(N, i); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]);
+  }
+  ctx.stroke();
+}
 
 /* ---------------- canvas + camera ---------------- */
 const cv = document.getElementById('cv'), mainCtx = cv.getContext('2d');
@@ -3622,6 +3758,7 @@ function frame() {
   setOrigin();
   rebuildWallSet();
   drawMap();
+  if (EDIT) drawEditGrid();
   // selection footprint + range
   if (selected && !placing) {
     drawFootprint(selected.x, selected.y, sizeOf(selected), 'rgba(255,255,255,.18)', 'rgba(255,255,255,.9)');
@@ -3689,10 +3826,15 @@ cv.addEventListener('pointerdown', e => {
   pointers.set(e.pointerId, { x:e.clientX, y:e.clientY });
   if (pointers.size === 2) {
     const [a, b] = [...pointers.values()];
-    pinch = { d:Math.hypot(a.x - b.x, a.y - b.y), z:Z }; drag = null; clearHold(); lastPinch = performance.now(); return;
+    pinch = { d:Math.hypot(a.x - b.x, a.y - b.y), z:Z, mx:(a.x + b.x) / 2, my:(a.y + b.y) / 2 }; drag = null; clearHold(); lastPinch = performance.now(); if (EDIT) editAbort(); return;
   }
   if (pointers.size > 2) return;
   const g = screenToGrid(e.clientX, e.clientY);
+  if (EDIT) {
+    const o = EDIT.mode === 'move' ? objectAt(g.x, g.y) : null;
+    drag = { sx:e.clientX, sy:e.clientY, camx:cam.x, camy:cam.y, moved:false, g0:g, type:e.pointerType, pick:o && o.type ? o : null, brush:EDIT.mode !== 'move', gx0:o ? o.x : 0, gy0:o ? o.y : 0 };
+    return;
+  }
   let onGhost = false;
   if (placing) { const s = D(placing.type).size; onGhost = g.x >= placing.x && g.x < placing.x + s && g.y >= placing.y && g.y < placing.y + s; }
   drag = { sx:e.clientX, sy:e.clientY, camx:cam.x, camy:cam.y, moved:false, ghost:onGhost, gx0:placing?.x, gy0:placing?.y, g0:g, type:e.pointerType };
@@ -3702,7 +3844,8 @@ cv.addEventListener('pointermove', e => {
   if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { x:e.clientX, y:e.clientY });
   if (pinch && pointers.size === 2) {
     const [a, b] = [...pointers.values()];
-    Z = clampZ(pinch.z * Math.hypot(a.x - b.x, a.y - b.y) / pinch.d); lastPinch = performance.now(); return;
+    Z = clampZ(pinch.z * Math.hypot(a.x - b.x, a.y - b.y) / pinch.d); lastPinch = performance.now();
+    const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2; cam.x -= (mx - pinch.mx) / Z; cam.y -= (my - pinch.my) / Z; pinch.mx = mx; pinch.my = my; clampCam(); return;
   }
   if (!drag) {
     // mouse hover moves the ghost
@@ -3713,6 +3856,10 @@ cv.addEventListener('pointermove', e => {
   if (!drag.moved && Math.hypot(dx, dy) > 6) drag.moved = true;
   if (BT && BT.hold) { if (BT.hold.active) { const g = screenToGrid(e.clientX, e.clientY); BT.hold.gx = g.x; BT.hold.gy = g.y; return; } if (drag.moved) clearHold(); }
   if (!drag.moved) return;
+  if (EDIT) {
+    if (drag.brush) { if (!EDIT.stroke) brushTo(drag.g0); brushTo(screenToGrid(e.clientX, e.clientY)); return; }
+    if (drag.pick && !placing) { placing = { type:drag.pick.type, x:drag.pick.x, y:drag.pick.y, moveId:drag.pick.id }; drag.ghost = true; EDIT.sel = null; selected = null; }
+  }
   if (placing && (drag.ghost || drag.type === 'mouse' && placing)) {
     if (drag.ghost) {
       const g = screenToGrid(e.clientX, e.clientY);
@@ -3730,11 +3877,12 @@ function endPointer(e) {
   pointers.delete(e.pointerId);
   if (pinch) { if (pointers.size < 2) pinch = null; drag = null; clearHold(); lastPinch = performance.now(); return; }
   const wasHold = !!(BT && BT.hold && BT.hold.active); clearHold();
+  if (EDIT && drag) { editUp(e); drag = null; return; }
   if (drag && !drag.moved && !wasHold) tap(e.clientX, e.clientY, drag.type);
   drag = null;
 }
 cv.addEventListener('pointerup', endPointer);
-cv.addEventListener('pointercancel', e => { pointers.delete(e.pointerId); drag = null; pinch = null; clearHold(); });
+cv.addEventListener('pointercancel', e => { pointers.delete(e.pointerId); drag = null; pinch = null; clearHold(); if (EDIT) editAbort(); });
 cv.addEventListener('wheel', e => {
   e.preventDefault();
   const before = screenToGrid(e.clientX, e.clientY);
@@ -3754,7 +3902,7 @@ function moveGhostTo(g) {
 }
 function tap(sx, sy, ptype) {
   if (performance.now() - lastPinch < 350) return;   // a zoom must never count as a tap or a deploy
-  if (SCOUT) return;
+  if (SCOUT || EDIT) return;
   const g = screenToGrid(sx, sy);
   if (BT) { if (BT.replay) return; if (BT.sel.startsWith('spell:')) castSpell(BT.sel.slice(6), g.x, g.y); else deployAt(g.x, g.y); return; }
   if (placing) {
@@ -3933,7 +4081,7 @@ $('panel').addEventListener('click', actClick);
 $('abar').addEventListener('click', actClick);
 $('placeOk').onclick = confirmPlace;
 $('placeCancel').onclick = cancelPlace;
-document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (placing) cancelPlace(); else { selected = null; closeModals(); refreshUI(true); } } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (EDIT && $('layouts').classList.contains('hidden')) { exitEdit(); return; } if (placing) cancelPlace(); else { selected = null; closeModals(); refreshUI(true); } } });
 
 /* shop */
 let shopTab = 'econ';
@@ -3986,6 +4134,33 @@ function closeModals() { endScout(); for (const m of document.querySelectorAll('
 for (const b of document.querySelectorAll('[data-close]')) b.onclick = closeModals;
 for (const m of document.querySelectorAll('.modal')) m.addEventListener('click', e => { if (e.target === m && m.id !== 'result') closeModals(); });
 $('shopBtn').onclick = openShop;
+$('editBtn').onclick = enterEdit;
+$('ebar').addEventListener('click', e => {
+  const b = e.target.closest('[data-e]'); if (!b || !EDIT) return;
+  const a = b.dataset.e;
+  if (a === 'done') exitEdit();
+  else if (a === 'layouts') { renderLayouts(); $('layouts').classList.remove('hidden'); }
+  else { EDIT.mode = a; EDIT.sel = null; selected = null; renderEbar(); }
+});
+$('layBody').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const L = S.layouts || (S.layouts = []);
+  if (b.dataset.lsave !== undefined) {
+    const i = +b.dataset.lsave, l = L[i];
+    if (l && !confirm(`Replace "${l.name}" with how the village looks now?`)) return;
+    const name = prompt('Name this layout:', l ? l.name : 'Layout ' + (i + 1)); if (name === null) return;
+    L[i] = snapLayout(name.trim() || 'Layout ' + (i + 1)); save(); renderLayouts(); toast('Layout saved.');
+  } else if (b.dataset.lload !== undefined) {
+    const l = b.dataset.lload === 'prev' ? S.layoutPrev : L[+b.dataset.lload]; if (!l) return;
+    if (!confirm(`Load "${l.name}"? Your current setup is kept as an automatic undo copy.`)) return;
+    const undo = snapLayout('Before loading "' + l.name + '"');
+    const lost = applyLayout(l); S.layoutPrev = undo; save(); renderLayouts(); selected = null; if (EDIT) { EDIT.sel = null; renderEbar(); }
+    toast(lost ? `Layout loaded. ${lost} piece${lost > 1 ? 's' : ''} moved to the nearest free spot.` : 'Layout loaded.');
+  } else if (b.dataset.ldel !== undefined) {
+    const i = +b.dataset.ldel; if (!confirm(`Delete "${L[i].name}"?`)) return;
+    L[i] = null; save(); renderLayouts();
+  }
+});
 $('settingsBtn').onclick = () => { renderSettings(); $('settings').classList.remove('hidden'); };
 $('exportBtn').onclick = exportSave;
 $('importBtn').onclick = () => $('importFile').click();
