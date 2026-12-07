@@ -2231,6 +2231,30 @@ function vikingSVG(lv, P0) {
   g += `<rect x="72" y="74" width="11" height="24" rx="5" fill="${skin}" stroke="${SO}" stroke-width="2"/><circle cx="80" cy="99" r="5.5" fill="${skin}" stroke="${SO}" stroke-width="2"/></g></g>`;
   return { vb:'0 -2 120 138', inner:g };
 }
+function knightSVG(lv, P0) {
+  const steel = lv >= 4 ? '#e8edf2' : '#c2c9d0', steelD = hx(steel, -.2), gold = '#f2c037';
+  const horse = lv <= 2 ? '#8a5a2e' : lv <= 4 ? '#5a3a20' : '#f1ede4', mane = lv >= 5 ? '#b9b4a8' : '#2e1d10';
+  const cloth = lv <= 2 ? '#3a5fa8' : lv <= 4 ? '#b3262e' : '#2f5a9e';
+  const leg = (x, a, far) => `<g ${rot(a, x + 4, 102)}><rect x="${x}" y="100" width="8" height="21" rx="3.5" fill="${far ? hx(horse, -.18) : horse}" stroke="${SO}" stroke-width="2"/><rect x="${x - 1}" y="117" width="10" height="8" rx="3" fill="#2e1d10" stroke="${SO}" stroke-width="1.8"/></g>`;
+  let g = `<ellipse cx="58" cy="129" rx="38" ry="6" fill="rgba(0,0,0,.25)"/><g transform="translate(0 ${sf(-P0.bob)})">`;
+  g += leg(34, -P0.leg, true) + leg(80, P0.leg, true);
+  g += `<path d="M26,84 Q6,92 10,118 Q22,106 32,96 Z" fill="${mane}" stroke="${SO}" stroke-width="2"/>`;
+  g += `<ellipse cx="56" cy="90" rx="34" ry="17" fill="${horse}" stroke="${SO}" stroke-width="2.4"/>`;
+  g += leg(44, P0.leg) + leg(88, -P0.leg);
+  g += `<path d="M78,82 Q92,68 92,54 L106,58 Q106,76 92,94 Z" fill="${horse}" stroke="${SO}" stroke-width="2.2"/>`;
+  g += `<path d="M92,52 Q88,66 76,80" stroke="${mane}" stroke-width="5" fill="none" stroke-linecap="round"/>`;
+  g += `<path d="M94,52 Q108,48 115,60 Q113,68 106,66 Q98,64 94,58 Z" fill="${horse}" stroke="${SO}" stroke-width="2.2"/><circle cx="106" cy="57" r="2" fill="${SO}"/><path d="M96,50 l1,-9 l6,7 Z" fill="${horse}" stroke="${SO}" stroke-width="1.6"/>`;
+  g += `<path d="M96,56 L112,62" stroke="${gold}" stroke-width="2" fill="none"/>`;
+  if (lv >= 3) g += `<path d="M50,58 Q32,66 24,88 Q38,86 52,80 Z" fill="${cloth}" stroke="${SO}" stroke-width="2.2"/>`;
+  g += `<path d="M38,78 Q56,70 74,78 L72,100 Q56,106 40,100 Z" fill="${cloth}" stroke="${SO}" stroke-width="2.2"/><path d="M40,98 Q56,104 72,98" stroke="${gold}" stroke-width="2.4" fill="none"/>`;
+  g += `<path d="M48,56 Q46,76 50,82 L68,82 Q72,76 70,56 Q59,50 48,56 Z" fill="${steel}" stroke="${SO}" stroke-width="2.4"/><path d="M50,70 h18" stroke="${steelD}" stroke-width="2"/>`;
+  g += `<path d="M43,62 L58,62 L58,78 Q50,87 43,78 Z" fill="${lv >= 3 ? cloth : '#8a8f96'}" stroke="${SO}" stroke-width="2.2"/><path d="M50.5,64 v18 M45,70 h11" stroke="${gold}" stroke-width="2.2"/>`;
+  g += `<path d="M52,36 Q42,22 31,27 Q41,31 46,42 Z" fill="${lv >= 4 ? '#2f5a9e' : '#b3262e'}" stroke="${SO}" stroke-width="1.8"/>`;
+  g += `<circle cx="59" cy="45" r="12" fill="${steel}" stroke="${SO}" stroke-width="2.4"/><rect x="59" y="41" width="13" height="6" rx="2" fill="#1c1c24" stroke="${SO}" stroke-width="1.4"/><path d="M59,34 Q68,40 66,52" stroke="${steelD}" stroke-width="2" fill="none"/>`;
+  g += `<g ${rot(P0.arm, 66, 64)}>${sln([62, 74], [112, 36], SO, 6)}${sln([62, 74], [112, 36], '#8a5a2a', 3.4)}<path d="M110,35 L119,31 L113,42 Z" fill="#eef2f5" stroke="${SO}" stroke-width="1.6"/><path d="M100,41 L96,52 L106,46 Z" fill="${cloth}" stroke="${SO}" stroke-width="1.4"/><circle cx="66" cy="64" r="6" fill="${steel}" stroke="${SO}" stroke-width="2"/></g>`;
+  g += `</g>`;
+  return { vb:'0 -2 120 138', inner:g };
+}
 function archerSVG(lv, P0) {
   const L = look(lv), skin = '#f2c39b', cloak = lv <= 2 ? '#4f7a34' : L.tunic, trim = L.trim || (lv >= 3 ? '#c9b07a' : null);
   let g = `<ellipse cx="60" cy="129" rx="22" ry="5.5" fill="rgba(0,0,0,.25)"/><g transform="translate(0 ${sf(-P0.bob)})">`;
@@ -2419,6 +2443,7 @@ const TROOPS = {
   balloon:{ name:'Balloon', housing:5, unlock:5, cost:1500, time:30, hp:[140,165,195,230,270], dps:[30,38,46,56,68], hitEvery:2.5, speed:.9, range:.3, fly:true, proj:'bomb', splash:1, target:'def', h:74, svg:balloonSVG, blurb:'Floats over walls and bombs defences. Bow Towers and Skyshots can hit it.' },
   mage:{ name:'Mage', housing:4, unlock:5, cost:1200, time:30, hp:[98,117,140,169,202], dps:[50,63,75,90,108], hitEvery:1.4, speed:1.5, range:3, ranged:true, proj:'bolt', splash:.9, target:'any', h:36, svg:mageSVG, atk:[20,45,30], blurb:'Hurls fire over walls. Splash damage, but fragile.' },
   stim:{ name:'Stim', housing:12, unlock:6, cost:5000, time:60, hp:[400,460,530,610,700], heal:[35,42,50,60,72], dps:[0,0,0,0,0], speed:1.8, range:2.5, fly:true, healer:true, hitEvery:1, target:'heal', h:46, svg:stimSVG, atk:[-30,-50,-30], blurb:'Flying healer. Keeps your ground troops alive. Never attacks.' },
+  knight:{ name:'Knight', housing:8, unlock:6, cost:3000, time:45, hp:[560,650,750,870,1000], dps:[38,45,53,62,73], speed:2.3, range:.7, hitEvery:1, target:'def', jump:true, h:48, svg:knightSVG, atk:[-12,28,8], blurb:'Silver rider. Leaps over walls and charges straight for defences.' },
   wyvern:{ name:'Wyvern', housing:20, unlock:7, cost:12000, time:90, hp:[900,1030,1180,1350,1550], dps:[80,95,110,128,150], hitEvery:1.5, speed:1.3, range:2.2, fly:true, proj:'flame', splash:1.2, target:'any', h:64, svg:wyvernSVG, blurb:'Flying fire-breather. Splash damage over everything.' },
   ironhide:{ name:'Ironhide', housing:25, unlock:8, cost:15000, time:100, hp:[2400,2750,3150,3600,4100], dps:[55,65,76,88,102], hitEvery:2, speed:.8, range:.9, target:'def', h:64, svg:ironhideSVG, atk:[40,-90,65], blurb:'A walking fortress. Soaks up fire and smashes defences.' },
   nightstalker:{ name:'Nightstalker', res:'shadow', shadowB:1, unlock:99, maxLv:4, housing:2, cost:30, time:20, hp:[90,105,122,140], dps:[60,70,82,95], speed:2.2, range:.6, hitEvery:.8, stealth:3, target:'any', h:34, svg:nightstalkerSVG, atk:[40,-70,50], blurb:'Unseen for its first 3 seconds, so defences ignore it. Fast, deadly daggers.' },
@@ -2921,7 +2946,7 @@ const AI_TROOP_LV = [1, 2, 2, 3, 3, 4, 5, 5];
 function aiArmy(K, R) {
   const cap = [20, 30, 60, 75, 125, 150, 210, 240][K - 1], bl = Math.min(8, K + 1), ok = t => TROOPS[t].unlock <= bl;
   const plans = [{ viking:.45, archer:.4, thief:.15 }, { ogre:.35, wallblaster:.08, archer:.3, viking:.15, mage:.12 },
-    { ironhide:.3, stim:.1, mage:.3, wallblaster:.05, archer:.25 }, { balloon:.6, wyvern:.3, archer:.1 }, { wyvern:.6, balloon:.3, archer:.1 }];
+    { ironhide:.3, stim:.1, mage:.3, wallblaster:.05, archer:.25 }, { balloon:.6, wyvern:.3, archer:.1 }, { wyvern:.6, balloon:.3, archer:.1 }, { knight:.5, mage:.2, archer:.2, viking:.1 }];
   const entries = Object.entries(plans[Math.floor(R() * plans.length)]).filter(([t]) => ok(t));
   const tot = entries.reduce((a, e) => a + e[1], 0) || 1, army = {}; let used = 0;
   for (const [t, w] of entries) { const n = Math.floor(cap * w / tot / TROOPS[t].housing); if (n > 0) { army[t] = n; used += n * TROOPS[t].housing; } }
@@ -3274,7 +3299,7 @@ function findPath(t, tgt) {
   const blocked = c => { const o = occ[c]; return o && o.alive && o.type !== 'wall'; };
   const isWall = c => { const o = occ[c]; return o && o.alive && o.type === 'wall'; };
   const h = c => Math.max(0, distToRect((c % N) + .5, ((c / N) | 0) + .5, tgt) - range);
-  const wallCost = T.target === 'wall' ? WALL_COST : WALL_COST_AVOID;
+  const jump = !!T.jump, wallCost = jump ? 0 : T.target === 'wall' ? WALL_COST : WALL_COST_AVOID;   // jumpers treat walls as open ground
   const heap = [];
   const push = (c, f) => { heap.push([f, c]); let i = heap.length - 1; while (i > 0) { const p2 = (i - 1) >> 1; if (heap[p2][0] <= heap[i][0]) break; [heap[p2], heap[i]] = [heap[i], heap[p2]]; i = p2; } };
   const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
@@ -3289,7 +3314,7 @@ function findPath(t, tgt) {
       if (!dx && !dy) continue;
       const nx = cx + dx, ny = cy + dy; if (nx < 0 || ny < 0 || nx >= N || ny >= N) continue;
       const n = nx + ny * N; if (closed[n] || blocked(n)) continue;
-      if (dx && dy) { const a = cx + dx + cy * N, b = cx + (cy + dy) * N; if (blocked(a) || blocked(b) || isWall(a) || isWall(b)) continue; }
+      if (dx && dy) { const a = cx + dx + cy * N, b = cx + (cy + dy) * N; if (blocked(a) || blocked(b) || (!jump && (isWall(a) || isWall(b)))) continue; }
       const cost = (dx && dy ? 1.414 : 1) + (isWall(n) ? wallCost : 0);
       const ng = gS[c] + cost;
       if (ng < gS[n]) { gS[n] = ng; came[n] = c; push(n, ng + h(n)); }
@@ -3391,7 +3416,7 @@ function troopStep(t, dt) {
     }
   }
   const c = t.path[t.pi], cx = c % N, cy = (c / N) | 0, o = BT.occ[c];
-  if (o && o.alive && o.type === 'wall') t.wall = o;
+  if (o && o.alive && o.type === 'wall') { if (!T.jump) t.wall = o; }   // knights just leap it
   else if (o && o.alive && o !== t.target) { t.path = findPath(t, t.target); t.pi = 0; return; }
   const last = t.pi === t.path.length - 1;
   const tx = cx + .5 + (last ? 0 : t.ox), ty = cy + .5 + (last ? 0 : t.oy);
@@ -3634,6 +3659,15 @@ function updateBattleHud() {
 }
 
 /* ---------- battle rendering ---------- */
+function hopLift(t) {   // arc over any wall the rider is crossing
+  let best = 9; const cx = Math.floor(t.x), cy = Math.floor(t.y);
+  for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+    const x = cx + dx, y = cy + dy; if (x < 0 || y < 0 || x >= N || y >= N) continue;
+    const o = BT.occ[x + y * N];
+    if (o && o.alive && o.type === 'wall') best = Math.min(best, Math.max(Math.abs(x + .5 - t.x), Math.abs(y + .5 - t.y)));
+  }
+  return 26 * Math.max(0, 1 - best / 1.1);
+}
 function drawTroop(t) {
   const T = TROOPS[t.type], pn = performance.now();
   let fr = 'i';
@@ -3641,7 +3675,7 @@ function drawTroop(t) {
   else if (t.moving || T.fly) fr = 'w' + (Math.floor((pn / 1000 + t.anim) * (T.fly ? 5 : 8)) % 4);
   const e = troopSprite(t.type, t.lv, fr);
   if (!e.ready) return;
-  const lift = T.fly ? FLY_Z + Math.sin(pn / 380 + t.anim * 6) * 3 : 0;
+  const lift = T.fly ? FLY_Z + Math.sin(pn / 380 + t.anim * 6) * 3 : T.jump ? hopLift(t) : 0;
   const [x, y] = P(t.x, t.y, lift), h = T.h * Z, w = h * 120 / 138;
   ctx.save(); ctx.translate(x, y); if (t.face < 0) ctx.scale(-1, 1); if (t.stealthUntil > BT.clock) ctx.globalAlpha = .4;
   ctx.drawImage(e.img, -w / 2, -h * 130 / 138, w, h);
