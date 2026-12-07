@@ -40,6 +40,7 @@ body.editing #bottom,body.editing #panel,body.editing #abar,body.editing #placeb
 #ebar{position:fixed;left:50%;transform:translateX(-50%);bottom:8px;width:max-content;max-width:98vw;background:var(--parch);border:3px solid var(--edge);border-radius:14px;padding:6px 8px;display:flex;gap:6px;align-items:center;justify-content:center;flex-wrap:wrap;z-index:6;box-shadow:0 5px 0 rgba(0,0,0,.3)}
 #ehint{position:fixed;left:50%;transform:translateX(-50%);bottom:68px;width:max-content;background:rgba(40,25,10,.85);color:#fff6dc;font:bold 12px "Trebuchet MS",sans-serif;padding:4px 10px;border-radius:10px;z-index:6;pointer-events:none;text-align:center;max-width:94vw}
 #ebar.hidden,#ehint.hidden{display:none}
+#ebar .btn{padding:5px 8px;font-size:12px}
 #ebar .tray{flex:0 0 100%;display:flex;gap:4px;overflow-x:auto;padding-bottom:2px}
 #ebar .tray .btn{flex:none;padding:3px 8px;font-size:12px}
 #layouts .slot{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 4px;border-bottom:1px solid rgba(0,0,0,.15)}
@@ -639,7 +640,7 @@ function cancelPlace() { placing = null; lastWall = null; refreshUI(true); }
 /* ---------------- edit mode ----------------
    ✏ Edit: drag buildings around, lay or pick up walls by dragging across the ground, save/load layouts.
    Picked-up walls go "in hand" (S.wallStash, a list of levels) and can be laid again for free. */
-let EDIT = null;   // {mode:'move'|'wall'|'erase', sel, stroke, warned, dirty}
+let EDIT = null;   // {mode:'move'|'wall'|'erase', sel, stroke, warned, dirty, undo:[snapshots]}
 const stashOf = () => S.wallStash || (S.wallStash = []);
 const escH = t => String(t).replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
 function snapLayout(name) {
@@ -676,10 +677,22 @@ function renderLayouts() {
   for (let i = 0; i < 5; i++) {
     const l = L[i];
     rows.push(`<div class="slot"><div><b>${l ? escH(l.name) : 'Empty slot ' + (i + 1)}</b><div class="small">${l ? when(l) + ' · ' + l.n + ' buildings and walls' : 'Nothing saved here yet'}</div></div>
-      <div class="sb"><button class="btn go" data-lsave="${i}">Save here</button>${l ? `<button class="btn" data-lload="${i}">Load</button><button class="btn warn" data-ldel="${i}">✗</button>` : ''}</div></div>`);
+      <div class="sb"><button class="btn go" data-lsave="${i}">Save here</button>${l ? `<button class="btn" data-lload="${i}">Load</button><button class="btn" data-lcopy="${i}">Copy</button><button class="btn warn" data-ldel="${i}">✗</button>` : ''}</div></div>`);
   }
-  if (S.layoutPrev) rows.push(`<div class="slot"><div><b>${escH(S.layoutPrev.name)}</b><div class="small">${when(S.layoutPrev)} · automatic undo copy</div></div><div class="sb"><button class="btn" data-lload="prev">Load</button></div></div>`);
+  if (S.layoutPrev) rows.push(`<div class="slot"><div><b>${escH(S.layoutPrev.name)}</b><div class="small">${when(S.layoutPrev)} · automatic undo copy</div></div><div class="sb"><button class="btn" data-lload="prev">Load</button><button class="btn" data-lcopy="prev">Keep a copy</button></div></div>`);
   $('layBody').innerHTML = rows.join('') + `<div class="small" style="margin-top:8px">A layout remembers where every building and wall stands. Anything built since is kept where it is (or moved to the nearest free spot).</div>`;
+}
+function pushUndo() {
+  EDIT.undo.push(JSON.stringify({ b:S.buildings, w:stashOf(), h:handOf(), g:S.gold }));
+  if (EDIT.undo.length > 30) EDIT.undo.shift();
+}
+function undoEdit() {
+  if (EDIT.stroke) endStroke();
+  const u = EDIT.undo.pop(); if (!u) { toast('Nothing to undo.'); return; }
+  const o = JSON.parse(u);
+  placing = null; EDIT.carry = null; EDIT.sel = null; selected = null;
+  S.buildings = o.b; S.wallStash = o.w; S.hand = o.h; S.gold = o.g;
+  save(); renderEbar(); refreshUI(true); toast('Undone.');
 }
 const handOf = () => S.hand || (S.hand = []);   // buildings lifted off the map by "Pick up all"
 function nearFree(x0, y0, s) {
@@ -694,6 +707,7 @@ function returnHand() {   // put anything still in hand back on the map, nearest
 }
 function pickUpAll() {
   if (EDIT.carry) { toast("Drop the building you're holding first (tap it)."); return; }
+  pushUndo();
   let held = 0, busy = 0;
   for (const b of [...S.buildings]) {
     if (b.type === 'keep') continue;   // the Keep stays: the game needs it on the map (you can still drag it)
@@ -708,6 +722,7 @@ function pickUpAll() {
 function carryFrom(type) {
   if (EDIT.carry) { toast("Drop the building you're holding first (tap it)."); return; }
   const h = handOf(), i = h.findIndex(b => b.type === type); if (i < 0) return;
+  pushUndo();
   const b = h.splice(i, 1)[0], s = D(type).size, c = screenToGrid(cw / 2, ch * .35);
   const [x, y] = nearFree(clampI(Math.round(c.x - s / 2), 0, N - s), clampI(Math.round(c.y - s / 2), 0, N - s), s);
   b.x = x; b.y = y; S.buildings.push(b);
@@ -722,7 +737,7 @@ function dropCarry() {
 function enterEdit() {
   closeModals(); selected = null; placing = null; infoOpen = false;
   S.layoutPrev = snapLayout('Before this edit session');
-  EDIT = { mode:'move', sel:null, stroke:null, warned:false, dirty:false };
+  EDIT = { mode:'move', sel:null, stroke:null, warned:false, dirty:false, undo:[] };
   document.body.classList.add('editing');
   $('ebar').classList.remove('hidden'); $('ehint').classList.remove('hidden');
   renderEbar(); refreshUI(true);
@@ -747,25 +762,26 @@ function renderEbar() {
   $('ebar').innerHTML = tray + `<button class="btn ${m === 'move' ? 'go' : ''}" data-e="move">✋ Move</button>` +
     `<button class="btn ${m === 'wall' ? 'go' : ''}" data-e="wall">🧱 Walls<span class="s">${countOf('wall')}/${allowedCount('wall', K)}${h ? ' · ' + h + ' in hand' : ''}</span></button>` +
     `<button class="btn ${m === 'erase' ? 'go' : ''}" data-e="erase">🧹 Pick up<span class="s">walls</span></button>` +
-    `<button class="btn" data-e="all">📦 Pick up all</button><button class="btn" data-e="layouts">💾 Layouts</button><button class="btn go" data-e="done">✔ Done</button>`;
+    `<button class="btn" data-e="all">📦 Pick up all</button><button class="btn" data-e="undo"${EDIT.undo.length ? '' : ' disabled'}>↶ Undo</button><button class="btn" data-e="layouts">💾 Layouts</button><button class="btn go" data-e="done">✔ Done</button>`;
   $('ehint').textContent = EDIT.carry ? 'Drag it into place, then tap it to drop · two fingers to scroll and zoom' : EHINT[m];
   $('ehint').style.bottom = ($('ebar').offsetHeight + 14) + 'px';
 }
+function touch() { if (!EDIT.dirty) pushUndo(); EDIT.dirty = true; }   // one undo step per brush stroke
 function brushCell(x, y) {
   if (x < 0 || y < 0 || x >= N || y >= N) return;
   const warn = msg => { if (!EDIT.warned) { EDIT.warned = true; toast(msg); } };
   if (EDIT.mode === 'erase') {
     const w = S.buildings.find(b => b.type === 'wall' && b.x === x && b.y === y && b.level >= 1 && !b.finishAt);
-    if (w) { S.buildings.splice(S.buildings.indexOf(w), 1); stashOf().push(w.level); EDIT.dirty = true; }
+    if (w) { touch(); S.buildings.splice(S.buildings.indexOf(w), 1); stashOf().push(w.level); }
     return;
   }
   if (!areaFree(x, y, 1)) return;
   const st = stashOf();
-  if (st.length) { st.sort((a, b) => a - b); addB('wall', x, y, st.pop()); EDIT.dirty = true; return; }
+  if (st.length) { touch(); st.sort((a, b) => a - b); addB('wall', x, y, st.pop()); return; }
   const K = keepLevel(), c = costFor('wall', 1);
   if (countOf('wall') >= allowedCount('wall', K)) return warn(`All ${allowedCount('wall', K)} walls are placed. More come with higher Keep levels.`);
   if (S.gold < c.amt) return warn(`New walls cost ${fmt(c.amt)} gold each.`);
-  S.gold -= c.amt; addB('wall', x, y, 1); EDIT.dirty = true;
+  touch(); S.gold -= c.amt; addB('wall', x, y, 1);
 }
 function brushTo(g) {
   const fx = Math.floor(g.x), fy = Math.floor(g.y), st = EDIT.stroke;
@@ -790,7 +806,7 @@ function editUp(e) {
   }
   if (EDIT.mode === 'move') {
     if (placing) {
-      if (placeValid()) { const b = S.buildings.find(b => b.id === placing.moveId); b.x = placing.x; b.y = placing.y; EDIT.sel = b; save(); }
+      if (placeValid()) { pushUndo(); const b = S.buildings.find(b => b.id === placing.moveId); b.x = placing.x; b.y = placing.y; EDIT.sel = b; save(); renderEbar(); }
       else toast("Can't put it there, so it went back.");
       placing = null;
     } else if (!d.moved) EDIT.sel = d.pick || null;
@@ -4211,6 +4227,7 @@ $('ebar').addEventListener('click', e => {
   if (b.dataset.hand) { carryFrom(b.dataset.hand); return; }
   if (a === 'done') exitEdit();
   else if (a === 'all') pickUpAll();
+  else if (a === 'undo') undoEdit();
   else if (EDIT.carry || handOf().length && a === 'layouts') toast(EDIT.carry ? "Drop the building you're holding first (tap it)." : 'Place everything from the tray first, so the layout is complete.');
   else if (a === 'layouts') { renderLayouts(); $('layouts').classList.remove('hidden'); }
   else { EDIT.mode = a; EDIT.sel = null; selected = null; renderEbar(); }
@@ -4227,8 +4244,15 @@ $('layBody').addEventListener('click', e => {
     const l = b.dataset.lload === 'prev' ? S.layoutPrev : L[+b.dataset.lload]; if (!l) return;
     if (!confirm(`Load "${l.name}"? Your current setup is kept as an automatic undo copy.`)) return;
     const undo = snapLayout('Before loading "' + l.name + '"');
+    if (EDIT) pushUndo();
     const lost = applyLayout(l); S.layoutPrev = undo; save(); renderLayouts(); selected = null; if (EDIT) { EDIT.sel = null; renderEbar(); }
     toast(lost ? `Layout loaded. ${lost} piece${lost > 1 ? 's' : ''} moved to the nearest free spot.` : 'Layout loaded.');
+  } else if (b.dataset.lcopy !== undefined) {
+    const src = b.dataset.lcopy === 'prev' ? S.layoutPrev : L[+b.dataset.lcopy]; if (!src) return;
+    let k = -1; for (let i = 0; i < 5; i++) if (!L[i]) { k = i; break; }
+    if (k < 0) { toast('No empty slot. Delete one first.'); return; }
+    const c = JSON.parse(JSON.stringify(src)); c.name = c.name + ' copy'; c.at = Date.now();
+    L[k] = c; save(); renderLayouts(); toast(`Copied to slot ${k + 1}.`);
   } else if (b.dataset.ldel !== undefined) {
     const i = +b.dataset.ldel; if (!confirm(`Delete "${L[i].name}"?`)) return;
     L[i] = null; save(); renderLayouts();
