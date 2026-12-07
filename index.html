@@ -40,6 +40,8 @@ body.editing #bottom,body.editing #panel,body.editing #abar,body.editing #placeb
 #ebar{position:fixed;left:50%;transform:translateX(-50%);bottom:8px;width:max-content;max-width:98vw;background:var(--parch);border:3px solid var(--edge);border-radius:14px;padding:6px 8px;display:flex;gap:6px;align-items:center;justify-content:center;flex-wrap:wrap;z-index:6;box-shadow:0 5px 0 rgba(0,0,0,.3)}
 #ehint{position:fixed;left:50%;transform:translateX(-50%);bottom:68px;width:max-content;background:rgba(40,25,10,.85);color:#fff6dc;font:bold 12px "Trebuchet MS",sans-serif;padding:4px 10px;border-radius:10px;z-index:6;pointer-events:none;text-align:center;max-width:94vw}
 #ebar.hidden,#ehint.hidden{display:none}
+#ebar .tray{flex:0 0 100%;display:flex;gap:4px;overflow-x:auto;padding-bottom:2px}
+#ebar .tray .btn{flex:none;padding:3px 8px;font-size:12px}
 #layouts .slot{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 4px;border-bottom:1px solid rgba(0,0,0,.15)}
 #layouts .sb{display:flex;gap:6px;flex:none}
 #layouts .small{font-size:12px;opacity:.75}
@@ -679,6 +681,44 @@ function renderLayouts() {
   if (S.layoutPrev) rows.push(`<div class="slot"><div><b>${escH(S.layoutPrev.name)}</b><div class="small">${when(S.layoutPrev)} · automatic undo copy</div></div><div class="sb"><button class="btn" data-lload="prev">Load</button></div></div>`);
   $('layBody').innerHTML = rows.join('') + `<div class="small" style="margin-top:8px">A layout remembers where every building and wall stands. Anything built since is kept where it is (or moved to the nearest free spot).</div>`;
 }
+const handOf = () => S.hand || (S.hand = []);   // buildings lifted off the map by "Pick up all"
+function nearFree(x0, y0, s) {
+  for (let r = 0; r < N; r++) for (let dx = -r; dx <= r; dx++) for (let dy = -r; dy <= r; dy++)
+    if (Math.max(Math.abs(dx), Math.abs(dy)) === r && areaFree(x0 + dx, y0 + dy, s)) return [x0 + dx, y0 + dy];
+  return [x0, y0];
+}
+function returnHand() {   // put anything still in hand back on the map, nearest free spot to where it was
+  const h = handOf().splice(0);
+  for (const b of h) { const [x, y] = nearFree(b.x, b.y, D(b.type).size); b.x = x; b.y = y; S.buildings.push(b); }
+  return h.length;
+}
+function pickUpAll() {
+  if (EDIT.carry) { toast("Drop the building you're holding first (tap it)."); return; }
+  let held = 0, busy = 0;
+  for (const b of [...S.buildings]) {
+    if (b.type === 'keep') continue;   // the Keep stays: the game needs it on the map (you can still drag it)
+    if (b.finishAt || (b.type === 'wall' && b.level < 1)) { busy++; continue; }   // still being built or upgraded
+    S.buildings.splice(S.buildings.indexOf(b), 1);
+    if (b.type === 'wall') stashOf().push(b.level); else handOf().push(b);
+    held++;
+  }
+  EDIT.sel = null; selected = null; save(); renderEbar(); refreshUI(true);
+  toast(held ? `Picked up ${held} pieces.${busy ? ` ${busy} still being built stayed put.` : ''} Tap one in the tray to place it; walls are laid with 🧱.` : 'Nothing to pick up.');
+}
+function carryFrom(type) {
+  if (EDIT.carry) { toast("Drop the building you're holding first (tap it)."); return; }
+  const h = handOf(), i = h.findIndex(b => b.type === type); if (i < 0) return;
+  const b = h.splice(i, 1)[0], s = D(type).size, c = screenToGrid(cw / 2, ch * .35);
+  const [x, y] = nearFree(clampI(Math.round(c.x - s / 2), 0, N - s), clampI(Math.round(c.y - s / 2), 0, N - s), s);
+  b.x = x; b.y = y; S.buildings.push(b);
+  EDIT.carry = b; EDIT.sel = null; selected = null; placing = { type, x, y, moveId:b.id };
+  renderEbar(); toast('Drag it where you want it, then tap it to drop.');
+}
+function dropCarry() {
+  if (!placeValid()) { toast("Can't drop it there."); return; }
+  const b = EDIT.carry; b.x = placing.x; b.y = placing.y;
+  EDIT.carry = null; placing = null; EDIT.sel = b; selected = b; save(); renderEbar();
+}
 function enterEdit() {
   closeModals(); selected = null; placing = null; infoOpen = false;
   S.layoutPrev = snapLayout('Before this edit session');
@@ -688,6 +728,10 @@ function enterEdit() {
   renderEbar(); refreshUI(true);
 }
 function exitEdit() {
+  if (EDIT.carry) { placing = null; EDIT.carry = null; }
+  const nh = handOf().length;
+  if (nh && !confirm(`You still have ${nh} building${nh > 1 ? 's' : ''} in the tray. Done will put them down on the nearest free spots. Continue?`)) return;
+  if (nh) returnHand();
   const h = stashOf().length;
   if (h && !confirm(`You still have ${h} wall${h > 1 ? 's' : ''} in hand. They are not defending your village until you lay them. Leave edit mode anyway?`)) return;
   EDIT = null; placing = null; selected = null;
@@ -698,11 +742,14 @@ const EHINT = { move:'Drag a building to move it · drag empty ground to scroll'
 function renderEbar() {
   if (!EDIT) return;
   const K = keepLevel(), m = EDIT.mode, h = stashOf().length;
-  $('ebar').innerHTML = `<button class="btn ${m === 'move' ? 'go' : ''}" data-e="move">✋ Move</button>` +
+  const cnt = {}; for (const b of handOf()) cnt[b.type] = (cnt[b.type] || 0) + 1;
+  const tray = Object.keys(cnt).length ? `<div class="tray">${Object.entries(cnt).map(([t, n]) => `<button class="btn" data-hand="${t}">${D(t).name} ×${n}</button>`).join('')}</div>` : '';
+  $('ebar').innerHTML = tray + `<button class="btn ${m === 'move' ? 'go' : ''}" data-e="move">✋ Move</button>` +
     `<button class="btn ${m === 'wall' ? 'go' : ''}" data-e="wall">🧱 Walls<span class="s">${countOf('wall')}/${allowedCount('wall', K)}${h ? ' · ' + h + ' in hand' : ''}</span></button>` +
     `<button class="btn ${m === 'erase' ? 'go' : ''}" data-e="erase">🧹 Pick up<span class="s">walls</span></button>` +
-    `<button class="btn" data-e="layouts">💾 Layouts</button><button class="btn go" data-e="done">✔ Done</button>`;
-  $('ehint').textContent = EHINT[m];
+    `<button class="btn" data-e="all">📦 Pick up all</button><button class="btn" data-e="layouts">💾 Layouts</button><button class="btn go" data-e="done">✔ Done</button>`;
+  $('ehint').textContent = EDIT.carry ? 'Drag it into place, then tap it to drop · two fingers to scroll and zoom' : EHINT[m];
+  $('ehint').style.bottom = ($('ebar').offsetHeight + 14) + 'px';
 }
 function brushCell(x, y) {
   if (x < 0 || y < 0 || x >= N || y >= N) return;
@@ -731,9 +778,16 @@ function endStroke() {
   EDIT.stroke = null; EDIT.warned = false;
   if (EDIT.dirty) { EDIT.dirty = false; save(); renderEbar(); refreshUI(); }
 }
-function editAbort() { placing = null; drag = null; if (EDIT.stroke) endStroke(); }
+function editAbort() { if (!EDIT.carry) placing = null; drag = null; if (EDIT.stroke) endStroke(); }
 function editUp(e) {
   const d = drag;
+  if (EDIT.carry) {
+    if (!d.moved) {
+      const g = screenToGrid(e.clientX, e.clientY), s = D(placing.type).size;
+      if (g.x >= placing.x && g.x < placing.x + s && g.y >= placing.y && g.y < placing.y + s) dropCarry(); else moveGhostTo(g);
+    }
+    return;
+  }
   if (EDIT.mode === 'move') {
     if (placing) {
       if (placeValid()) { const b = S.buildings.find(b => b.id === placing.moveId); b.x = placing.x; b.y = placing.y; EDIT.sel = b; save(); }
@@ -3831,6 +3885,11 @@ cv.addEventListener('pointerdown', e => {
   if (pointers.size > 2) return;
   const g = screenToGrid(e.clientX, e.clientY);
   if (EDIT) {
+    if (EDIT.carry && placing) {
+      const s = D(placing.type).size, on = g.x >= placing.x && g.x < placing.x + s && g.y >= placing.y && g.y < placing.y + s;
+      drag = { sx:e.clientX, sy:e.clientY, camx:cam.x, camy:cam.y, moved:false, g0:g, type:e.pointerType, pick:null, brush:false, ghost:on, gx0:placing.x, gy0:placing.y };
+      return;
+    }
     const o = EDIT.mode === 'move' ? objectAt(g.x, g.y) : null;
     drag = { sx:e.clientX, sy:e.clientY, camx:cam.x, camy:cam.y, moved:false, g0:g, type:e.pointerType, pick:o && o.type ? o : null, brush:EDIT.mode !== 'move', gx0:o ? o.x : 0, gy0:o ? o.y : 0 };
     return;
@@ -4136,9 +4195,12 @@ for (const m of document.querySelectorAll('.modal')) m.addEventListener('click',
 $('shopBtn').onclick = openShop;
 $('editBtn').onclick = enterEdit;
 $('ebar').addEventListener('click', e => {
-  const b = e.target.closest('[data-e]'); if (!b || !EDIT) return;
+  const b = e.target.closest('[data-e],[data-hand]'); if (!b || !EDIT) return;
   const a = b.dataset.e;
+  if (b.dataset.hand) { carryFrom(b.dataset.hand); return; }
   if (a === 'done') exitEdit();
+  else if (a === 'all') pickUpAll();
+  else if (EDIT.carry || handOf().length && a === 'layouts') toast(EDIT.carry ? "Drop the building you're holding first (tap it)." : 'Place everything from the tray first, so the layout is complete.');
   else if (a === 'layouts') { renderLayouts(); $('layouts').classList.remove('hidden'); }
   else { EDIT.mode = a; EDIT.sel = null; selected = null; renderEbar(); }
 });
@@ -4221,6 +4283,7 @@ function centreOnKeep() { const k = keepB(); cam.x = (k.x + 2 - (k.y + 2)) * HW;
 /* ---------------- boot ---------------- */
 let welcome = null;
 if (load()) {
+  if (S.hand && S.hand.length) returnHand();   // closed the page mid-edit with buildings in the tray
   const away = (now() - (S.lastSeen || now())) / 1000;
   let g = 0, m = 0;
   for (const b of S.buildings) if (COLLECTORS[b.type]) { if (b.finishAt && b.finishAt <= now()) continue; if (b.type === 'goldmine') g += stored(b); else m += stored(b); }
