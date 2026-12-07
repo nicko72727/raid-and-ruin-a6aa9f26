@@ -60,6 +60,7 @@ body.editing #bottom,body.editing #panel,body.editing #abar,body.editing #placeb
 #raid.scout .chip2 b{font-size:12px}
 #raid.scout .chip2 .small{font-size:10px}
 #raid.scout #raidGo{font-size:15px!important;padding:6px 16px!important}
+@media (max-width:820px){.bigbtn{padding:6px 9px;font-size:14px;min-width:62px}.btngroup{gap:5px}}
 @media (max-height:500px){#raid.scout{align-items:stretch;justify-content:flex-end;padding:6px}#raid.scout .mbox{width:min(330px,44vw)!important;max-height:none}}
 #panel h3{margin:0 0 2px;font-size:18px}
 #panel .lv{font-size:12px;background:var(--edge);color:var(--parch);border-radius:8px;padding:1px 7px;margin-left:6px;vertical-align:middle}
@@ -121,6 +122,13 @@ body.inBattle #top,body.inBattle #bottom,body.inBattle #panel,body.inBattle #pla
 .chips{display:flex;gap:6px;flex-wrap:wrap}
 .chip2{display:flex;align-items:center;gap:4px;border:2px solid var(--edge);border-radius:10px;padding:2px 8px 2px 2px;background:#fffaf0}
 .chip2 canvas.mini{position:static;width:30px;height:35px}
+.todo{display:flex;flex-wrap:wrap;gap:6px}
+.todo .ti{display:flex;flex-direction:column;align-items:center;width:78px;border:2px solid var(--edge);border-radius:10px;padding:3px 2px;background:#fffaf0;cursor:pointer;position:relative;text-align:center}
+.todo .ti canvas{position:static;width:70px;height:44px}
+.todo .ti canvas.mini{width:38px;height:44px}
+.todo .ti .spico{margin:4px 0}
+.todo .ti b.n{position:absolute;top:-6px;right:-6px;background:var(--bad);color:#fff;border-radius:10px;padding:0 6px;font-size:12px}
+.todo .ti span{font-size:11px;line-height:1.15}
 .chip2 .x{border:none;background:var(--bad);color:#fff;border-radius:50%;width:18px;height:18px;font-size:11px;cursor:pointer;padding:0;margin-left:2px}
 .card canvas.tt{width:78px;height:90px;align-self:center;background:radial-gradient(#9fcf66,#7fb049)}
 .btn.sm{padding:3px 8px;font-size:12px;box-shadow:0 2px 0 rgba(0,0,0,.25)}
@@ -171,6 +179,7 @@ body.inBattle #top,body.inBattle #bottom,body.inBattle #panel,body.inBattle #pla
   </div>
   <div class="btngroup">
     <button class="bigbtn" id="editBtn">✏<span class="s">edit</span></button>
+    <button class="bigbtn" id="todoBtn">📋<span class="s" id="todoBadge">to max</span></button>
     <button class="bigbtn" id="achBtn">🏅<span class="s" id="achBadge">goals</span></button>
     <button class="bigbtn" id="logBtn">📜<span class="s" id="logBadge">log</span></button>
     <button class="bigbtn" id="settingsBtn">⚙</button>
@@ -269,7 +278,7 @@ const DEFS = {
                desc:'Trains troops. Each level unlocks a new troop, and every extra Barracks speeds up training.' },
   camp:      { name:'Army Camp', cat:'army', size:4, res:'mana', maxLv:8, unlock:1,
                cost:[250,2500,10000,30000,80000,160000,300000,500000],
-               counts:[1,1,2,2,3,3,4,4], cap:[20,30,35,40,45,50,55,60],
+               counts:[1,1,2,2,3,3,4,5], cap:[20,30,35,40,45,50,55,60],
                desc:'Houses your army. More camps and levels mean a bigger army.' },
   lab:       { name:'Lab', cat:'army', size:3, res:'mana', maxLv:8, unlock:2,
                cost:[2000,6000,15000,35000,70000,140000,280000,500000],
@@ -291,13 +300,13 @@ const DEFS = {
                cost:[8000,25000,60000,120000,250000,450000],
                counts:[0,0,1,1,2,2,3,3], dps:[7,9,11,13,14,15], range:11, minRange:4, hits:'Ground (splash)',
                desc:'Slow, heavy splash damage. Has a blind spot up close.' },
-  skyshot:   { name:'Skyshot', cat:'def', size:3, res:'gold', maxLv:6, unlock:4,
+  skyshot:   { name:'Skyshot', cat:'def', size:3, res:'gold', maxLv:6, unlock:5, maxAt:[0,0,0,0,2,3,5,6],
                cost:[20000,45000,90000,180000,320000,500000],
-               counts:[0,0,0,1,1,2,3,4], dps:[99,127,160,194,229,260], range:9, air:true, groundOff:true, hits:'Air only',
+               counts:[0,0,0,0,1,2,3,4], dps:[99,127,160,194,229,260], range:9, air:true, groundOff:true, hits:'Air only',
                desc:'Fires heavy rockets at flying troops. Cannot hit the ground.' },
   spire:     { name:'Arcane Spire', cat:'def', size:2, res:'gold', maxLv:6, unlock:3,
                cost:[12000,30000,70000,150000,280000,480000],
-               counts:[0,0,1,1,2,2,3,3], dps:[24,31,40,49,58,68], range:5.5, air:true, splash:1.2, hits:'Ground & air (splash)',
+               counts:[0,0,1,1,2,2,3,3], dps:[18,23,29,36,43,50], range:5.5, air:true, splash:1.2, hits:'Ground & air (splash)',
                desc:'Short range, but each arcane blast splashes every troop nearby, flying or not.' },
   ballista:  { name:'Ballista', cat:'def', size:3, res:'gold', maxLv:3, unlock:6,
                cost:[250000,400000,600000],
@@ -340,7 +349,7 @@ const DEFS = {
                cost:[5000], time:[3600], counts:[0,0,0,0,0,1,1,1],
                desc:'Home of the Huntress, a ranged hero whose Volley rains arrows on a whole area.' },
   wall:      { name:'Wall', cat:'def', size:1, res:'gold', maxLv:8, unlock:1,
-               cost:[50,200,800,3000,10000,30000,80000,200000], time:[0,0,0,0,0,0,0,0],
+               cost:[50,200,800,3000,10000,30000,60000,120000], time:[0,0,0,0,0,0,0,0],   // top two levels cut so late walls aren't a grind
                counts:[10,25,50,75,100,125,175,225],
                desc:'Blocks ground troops. Upgrades are instant (no builder needed).' },
 };
@@ -454,9 +463,18 @@ function maxLevelFor(type, K) {
   if (type === 'hut') return 1;
   if (type === 'wall') return Math.min(8, K);
   if (type === 'barracks') return K >= 8 ? 10 : K + 1;   // levels 9 and 10 (Wyvern, Ironhide) wait for Keep 8
+  if (d.maxAt) return d.maxAt[K - 1];
   return Math.min(d.maxLv, K - d.unlock + 2);
 }
 const allowedCount = (type, K) => D(type).counts[K - 1] || 0;
+/* Pacing: costs are written at their original values and scaled here by the Keep where that level first becomes
+   available, so the whole game maxes out in about 14 days of regular play (tuned with tools/261207-balance-sim.js). */
+const ECON = { gold:[1, 1, 1, .85, .45, .43, .26, .18], mana:[1, .55, .45, .35, .3, .39, .39, .4] };   // by Keep 1-8
+const keepForLevel = (type, L) => { if (type === 'keep') return Math.max(1, L - 1); for (let K = 1; K <= 8; K++) if (maxLevelFor(type, K) >= L) return K; return 8; };
+for (const [type, d] of Object.entries(DEFS)) if (d.cost && ECON[d.res]) {
+  d.cost = d.cost.map((c, i) => Math.round(c * ECON[d.res][keepForLevel(type, i + 1) - 1] / 10) * 10);
+  for (let i = 1; i < d.cost.length; i++) d.cost[i] = Math.max(d.cost[i], Math.round(d.cost[i - 1] * 1.1 / 10) * 10);   // a higher level never costs less
+}
 const countOf = type => S.buildings.filter(b => b.type === type).length + (type === 'wall' ? (S.wallStash || []).length : 0);   // walls in hand still count as owned
 function costFor(type, toLevel) {
   const d = D(type);
@@ -578,7 +596,7 @@ function tick(silent) {
   if (!silent) {
     if (ar.tr && !S.trainQ.length) toast('Training complete. Your army is ready!');
     if (ar.br && !S.brewQ.length) toast('Spells brewed and ready.');
-    if (ar.rs) toast(`${TROOPS[ar.rs.type].name} researched to level ${ar.rs.to}!`);
+    if (ar.rs) toast(`${researchName(ar.rs.type)} researched to level ${ar.rs.to}!`);
     for (const h of ar.hr) toast(`${TROOPS[h].name} reached level ${S.heroes[h].lv}!`);
   }
   if (ar.tr || ar.br || ar.rs || ar.hr.length) { save(); renderArmy(); }
@@ -2457,6 +2475,14 @@ const TROOPS = {
   warlord:{ name:'Warlord', hero:true, hidden:true, unlock:99, housing:0, hp:[1200], dps:[60], speed:1.4, range:.8, hitEvery:1.2, target:'any', h:62, svg:warlordSVG, atk:[40,-90,60], blurb:'' },
   huntress:{ name:'Huntress', hero:true, hidden:true, unlock:99, housing:0, hp:[600], dps:[70], speed:1.6, range:5, hitEvery:1, ranged:true, target:'any', h:50, svg:huntressSVG, atk:[-25,-30,-12], blurb:'' },
 };
+const TROOP_MAX = 8;                               // normal troops research up to level 8 (Shadow troops stop at 4)
+for (const T of Object.values(TROOPS)) {
+  if (T.res || T.hero || T.hidden) continue;
+  for (const k of ['hp', 'dps', 'heal', 'wallDmg']) {
+    const a = T[k]; if (!a) continue;
+    while (a.length < TROOP_MAX) { const n = a.length, g = a[n - 2] ? Math.min(1.2, a[n - 1] / a[n - 2]) : 1.15; a.push(Math.round(a[n - 1] * g)); }
+  }
+}
 const TROOP_ORDER = Object.keys(TROOPS).filter(t => !TROOPS[t].hidden);
 function troopPose(fr, type) {
   if (fr[0] === 'w') { const ph = (+fr[1]) / 4 * Math.PI * 2; return { leg:18 * Math.sin(ph), arm:-12 * Math.sin(ph), bob:3 * Math.abs(Math.sin(ph)), ph, k:-1 }; }
@@ -2478,18 +2504,26 @@ function preloadTroops(lv = 1, types = TROOP_ORDER) { for (const t of types) for
 
 /* ================= CHUNK 3: ARMY, LAB, SPELLS ================= */
 const SPELLS = {
-  fireball:{ name:'Fireball', icon:'🔥', col:'#ff7a2a', unlock:1, cost:1500, time:30, r:2, dmg:720, blurb:'Blasts every building in a small circle.' },
-  mend:{ name:'Mend', icon:'✚', col:'#5fd35a', unlock:2, cost:2000, time:40, r:3, dur:10, blurb:'Heals your troops standing in the ring.' },
-  fury:{ name:'Fury', icon:'💢', col:'#e2443a', unlock:3, cost:2500, time:45, r:3, dur:10, blurb:'Troops in the ring move faster and hit much harder.' },
-  quake:{ name:'Quake', icon:'⛰', col:'#a0743a', unlock:4, cost:1800, time:40, r:3.5, blurb:'Cracks walls (45% of their health) and shakes buildings.' },
-  freeze:{ name:'Freeze', icon:'❄', col:'#7fd6ff', unlock:5, cost:3000, time:60, r:3, dur:5, blurb:'Stops every defence in the ring for 5 seconds.' },
+  fireball:{ name:'Fireball', icon:'🔥', col:'#ff7a2a', unlock:1, cost:1500, time:30, r:2, dmg:[300, 360, 430, 510, 600], blurb:'Blasts every building in a small circle. Softens defences; it won\'t flatten them on its own.' },
+  mend:{ name:'Mend', icon:'✚', col:'#5fd35a', unlock:2, cost:2000, time:40, r:3, dur:10, heal:[1, 1.15, 1.3, 1.45, 1.6], blurb:'Heals your troops standing in the ring.' },
+  fury:{ name:'Fury', icon:'💢', col:'#e2443a', unlock:3, cost:2500, time:45, r:3, dur:10, mul:[1.8, 1.9, 2, 2.1, 2.2], blurb:'Troops in the ring move faster and hit much harder.' },
+  quake:{ name:'Quake', icon:'⛰', col:'#a0743a', unlock:4, cost:1800, time:40, r:3.5, wallPct:[.45, .5, .55, .6, .65], blurb:'Cracks walls (45% of their health, more with research) and shakes buildings.' },
+  freeze:{ name:'Freeze', icon:'❄', col:'#7fd6ff', unlock:5, cost:3000, time:60, r:3, dur:[5, 5.5, 6, 6.5, 7], blurb:'Stops every defence in the ring for a few seconds.' },
   haste:{ name:'Haste', icon:'💨', col:'#8a5cff', shadow:true, unlock:1, cost:60, time:30, r:4, dur:8, blurb:'Shadow spell. Troops in the ring move twice as fast. Cheap and quick to brew.' },
   bones:{ name:'Bones', icon:'💀', col:'#d8d0c0', shadow:true, unlock:2, cost:110, time:45, r:2, n:12, blurb:'Shadow spell. Raises a swarm of 12 skeletons where you cast it.' },
 };
 const SPELL_ORDER = Object.keys(SPELLS);
 const SPELL_CAP = [2, 3, 4, 5, 6];                 // spells held, by Spell Forge level
-const LAB_CAP = [2, 2, 3, 3, 4, 4, 5, 5];          // highest troop level, by Lab level
-const RES_COST = [0, 2500, 10000, 35000, 90000], RES_TIME = [0, 60, 600, 1800, 3600];
+const LAB_CAP = [2, 3, 4, 5, 6, 7, 8, 8];          // highest troop level, by Lab level
+const SPELL_LAB_CAP = [1, 2, 2, 3, 3, 4, 4, 5];    // highest spell level, by Lab level (so every Lab level unlocks something)
+const SPELL_MAX = 5;
+const RES_COST = [0, 2500, 10000, 35000, 90000, 180000, 320000, 500000], RES_TIME = [0, 60, 600, 1800, 3600, 5400, 7200, 9000];
+const SPELL_RES_COST = [0, 15000, 40000, 100000, 250000], SPELL_RES_TIME = [0, 600, 1800, 3600, 5400];
+for (const [arr, caps] of [[RES_COST, LAB_CAP], [SPELL_RES_COST, SPELL_LAB_CAP]]) for (let i = 1; i < arr.length; i++) arr[i] = Math.round(arr[i] * ECON.mana[caps.findIndex(c => c >= i + 1)] / 10) * 10;
+const isSpellKey = k => k.startsWith('spell:');
+const researchName = k => isSpellKey(k) ? SPELLS[k.slice(6)].name : TROOPS[k].name;
+const spellLv = sk => (S && S.lab && S.lab['spell:' + sk]) || 1;
+const spellVal = (sk, key, lv = spellLv(sk)) => { const v = SPELLS[sk][key]; return Array.isArray(v) ? v[Math.min(v.length, lv) - 1] : v; };
 
 function ensureArmy(o) {
   o.army ??= {}; o.trainQ ??= []; o.trainEnd ??= null; o.lab ??= {}; o.research ??= null;
@@ -2513,9 +2547,17 @@ const spellCap = () => (forgeLv() ? SPELL_CAP[forgeLv() - 1] : 0) + topLv('sforg
 const spellCount = () => Object.values(S.spells).reduce((a, n) => a + n, 0) + S.brewQ.length;
 const trainCost = t => Math.round(TROOPS[t].cost * (1 + .3 * (lvOf(t) - 1)));
 const troopCount = () => Object.values(S.army).reduce((a, n) => a + n, 0);
-const researchCost = (t, to) => Math.round(RES_COST[to - 1] * (1 + TROOPS[t].housing / 8) / (TROOPS[t].res === 'shadow' ? 40 : 1));
-const researchRes = t => TROOPS[t].res || 'mana';
-const researchTime = (t, to) => Math.round(RES_TIME[to - 1] * (TROOPS[t].housing >= 10 ? 1.5 : 1));
+const researchCost = (t, to) => isSpellKey(t) ? Math.round(SPELL_RES_COST[to - 1] * (1 + SPELLS[t.slice(6)].unlock / 4)) : Math.round(RES_COST[to - 1] * (1 + TROOPS[t].housing / 8) / (TROOPS[t].res === 'shadow' ? 40 : 1));
+const researchRes = t => isSpellKey(t) ? 'mana' : TROOPS[t].res || 'mana';
+const researchTime = (t, to) => isSpellKey(t) ? SPELL_RES_TIME[to - 1] : Math.round(RES_TIME[to - 1] * (TROOPS[t].housing >= 10 ? 1.5 : 1));
+function spellResearchLock(sk) {
+  const sp = SPELLS[sk], ll = labLv(), cur = spellLv(sk), to = cur + 1;
+  if (sp.shadow) return 'Shadow spells don\'t level up';
+  if (forgeLv() < sp.unlock) return `Brew it first (Spell Forge L${sp.unlock})`;
+  if (cur >= SPELL_MAX) return 'Max level';
+  if (!ll || to > SPELL_LAB_CAP[ll - 1]) return `Needs Lab L${SPELL_LAB_CAP.findIndex(c => c >= to) + 1}`;
+  return '';
+}
 
 function runQueue(qk, ek, bag, timeOf, speed) {
   const t = now(); let done = 0;
@@ -2584,9 +2626,16 @@ function cancelBrew(s) {
   save(); renderArmy(); refreshUI(true);
 }
 function startResearch(t) {
-  const T = TROOPS[t], to = lvOf(t) + 1, maxL = T.maxLv || 5;
   if (!labLv()) { toast('Build a Lab first (unlocks at Keep 2).'); return; }
   if (S.research) { toast('The Lab is already busy.'); return; }
+  if (isSpellKey(t)) {
+    const lk = spellResearchLock(t.slice(6)); if (lk) { toast(lk + '.'); return; }
+    const to = spellLv(t.slice(6)) + 1;
+    if (!spend('mana', researchCost(t, to))) return;
+    S.research = { type:t, to, endAt:now() + researchTime(t, to) * 1000 };
+    save(); renderArmy(); refreshUI(true); return;
+  }
+  const T = TROOPS[t], to = lvOf(t) + 1, maxL = T.maxLv || TROOP_MAX;
   if (troopLock(t)) { toast(`Unlock the ${T.name} first.`); return; }
   if (to > maxL) return;
   if (to > LAB_CAP[labLv() - 1]) { toast(`Upgrade the Lab to research level ${to}.`); return; }
@@ -2603,7 +2652,7 @@ function finishArmy(kind) {
   S.sparks -= cost;
   if (kind === 'train') { for (const t of S.trainQ) S.army[t] = (S.army[t] || 0) + 1; S.trainQ = []; S.trainEnd = null; }
   else if (kind === 'brew') { for (const s of S.brewQ) S.spells[s] = (S.spells[s] || 0) + 1; S.brewQ = []; S.brewEnd = null; }
-  else if (kind === 'lab') { S.lab[S.research.type] = S.research.to; toast(`${TROOPS[S.research.type].name} reached level ${S.research.to}!`); S.research = null; }
+  else if (kind === 'lab') { S.lab[S.research.type] = S.research.to; toast(`${researchName(S.research.type)} reached level ${S.research.to}!`); S.research = null; }
   else { const H = S.heroes[hero]; H.lv++; H.upEnd = null; H.hp = 1; H.hpAt = now(); toast(`${TROOPS[hero].name} reached level ${H.lv}!`); }
   sfx('coin'); save(); renderArmy(); refreshUI(true);
 }
@@ -2613,6 +2662,11 @@ let armyTab = 'train';
 const armyOpen = () => !$('army').classList.contains('hidden');
 function openArmy(tab) { if (tab) armyTab = tab; selected = null; placing = null; $('army').classList.remove('hidden'); renderArmy(); refreshUI(true); }
 const thumbC = (t, cls = 'tt') => `<canvas class="${cls}" width="96" height="110" data-tthumb="${t}"></canvas>`;
+function spellStat(sk, lv, to) {
+  const f = { fireball:['Damage', l => spellVal(sk, 'dmg', l)], mend:['Heal', l => '×' + spellVal(sk, 'heal', l)], fury:['Hit power', l => '×' + spellVal(sk, 'mul', l)],
+    quake:['Wall damage', l => Math.round(100 * spellVal(sk, 'wallPct', l)) + '%'], freeze:['Freeze', l => spellVal(sk, 'dur', l) + 's'] }[sk];
+  return f ? `${f[0]} ${f[1](lv)}${to ? ' → ' + f[1](to) : ''}` : '';
+}
 function spellIco(s, cls = '') { const sp = SPELLS[s]; return `<div class="spico ${cls}" style="background:radial-gradient(circle at 35% 30%,#fff,${sp.col} 55%,${hx(sp.col, -.45)})">${sp.icon}</div>`; }
 function groupQ(q) { const out = []; for (const k of q) { const l = out[out.length - 1]; if (l && l.k === k) l.n++; else out.push({ k, n:1 }); } return out; }
 function renderArmy() {
@@ -2655,12 +2709,12 @@ function renderArmy() {
     h += '</div>';
   } else if (armyTab === 'lab') {
     const ll = labLv();
-    h += ll ? `<div class="ahead"><div><b>Lab level ${ll}</b><div class="small">Troops can be researched up to level ${LAB_CAP[ll - 1]} (Shadow troops max out at 4). One research at a time; no builder needed.</div></div></div>`
+    h += ll ? `<div class="ahead"><div><b>Lab level ${ll}</b><div class="small">Troops up to level ${LAB_CAP[ll - 1]} (Shadow troops max out at 4), spells up to level ${SPELL_LAB_CAP[ll - 1]}. One research at a time; no builder needed.</div></div></div>`
             : `<div class="ahead"><div><b>No Lab yet</b><div class="small">Build one from the Shop (Army tab) once your Keep reaches level 2.</div></div></div>`;
-    if (S.research) h += `<div class="sect">Researching ${TROOPS[S.research.type].name} → level ${S.research.to} · <b data-armytimer="lab"></b> <button class="btn spark sm" data-afinish="lab">Finish now ⚡<span data-armyspark="lab"></span></button></div>`;
+    if (S.research) h += `<div class="sect">Researching ${researchName(S.research.type)} → level ${S.research.to} · <b data-armytimer="lab"></b> <button class="btn spark sm" data-afinish="lab">Finish now ⚡<span data-armyspark="lab"></span></button></div>`;
     h += `<div class="cards">`;
     for (const t of TROOP_ORDER) {
-      const T = TROOPS[t], cur = lvOf(t), to = cur + 1, maxL = T.maxLv || 5;
+      const T = TROOPS[t], cur = lvOf(t), to = cur + 1, maxL = T.maxLv || TROOP_MAX;
       let lock = '';
       if (troopLock(t)) lock = troopLock(t).replace('Unlocks at', 'Unlock it at');
       else if (cur >= maxL) lock = 'Max level';
@@ -2669,6 +2723,15 @@ function renderArmy() {
       h += `<div class="card ${lock || S.research ? 'off' : ''}" data-research="${lock ? '' : t}">${thumbC(t)}<b>${T.name} <span class="lvtag">L${cur}</span></b>
         <div class="small">HP ${T.hp[cur - 1]}${cur < maxL ? ' → ' + T.hp[to - 1] : ''} · ${stat}</div>
         ${cur < maxL && !lock ? `<div class="meta"><span>${resIco(researchRes(t))} ${fmt(researchCost(t, to))}</span><span>${fmtTime(researchTime(t, to))}</span></div>` : ''}
+        ${lock ? `<div class="lock">${lock}</div>` : ''}</div>`;
+    }
+    h += '</div><div class="sect">Spells</div><div class="cards">';
+    for (const sk of SPELL_ORDER) {
+      const sp = SPELLS[sk]; if (sp.shadow) continue;
+      const cur = spellLv(sk), to = cur + 1, lock = spellResearchLock(sk), key = 'spell:' + sk;
+      h += `<div class="card ${lock || S.research ? 'off' : ''}" data-research="${lock ? '' : key}">${spellIco(sk)}<b>${sp.name} <span class="lvtag">L${cur}</span></b>
+        <div class="small">${spellStat(sk, cur, cur < SPELL_MAX ? to : 0)}</div>
+        ${!lock ? `<div class="meta"><span>${resIco('mana')} ${fmt(researchCost(key, to))}</span><span>${fmtTime(researchTime(key, to))}</span></div>` : ''}
         ${lock ? `<div class="lock">${lock}</div>` : ''}</div>`;
     }
     h += '</div>';
@@ -2945,9 +3008,9 @@ function renderCamp() {
 }
 
 /* ---------- raiders: AI attacks your village while you're away (with replays) ---------- */
-const AI_TROOP_LV = [1, 2, 2, 3, 3, 4, 5, 5];
+const AI_TROOP_LV = [1, 2, 3, 4, 5, 6, 7, 7];
 function aiArmy(K, R) {
-  const cap = [20, 30, 60, 75, 125, 150, 210, 240][K - 1], bl = [1, 2, 4, 5, 7, 8, 9, 10][Math.min(8, K + 1) - 1], ok = t => TROOPS[t].unlock <= bl;   // bl = the Barracks level that matches the old pacing
+  const cap = [20, 30, 60, 75, 125, 150, 210, 240][K - 1], bl = maxLevelFor('barracks', K), ok = t => TROOPS[t].unlock <= bl;   // same Barracks level a player at this Keep can have
   const plans = [{ viking:.45, archer:.4, thief:.15 }, { ogre:.35, wallblaster:.08, archer:.3, viking:.15, mage:.12 },
     { ironhide:.3, stim:.1, mage:.3, wallblaster:.05, archer:.25 }, { balloon:.6, wyvern:.3, archer:.1 }, { wyvern:.6, balloon:.3, archer:.1 }];
   const entries = Object.entries(plans[Math.floor(R() * plans.length)]).filter(([t]) => ok(t));
@@ -3110,6 +3173,58 @@ function statRaid(st, got, keepDown) {
   for (const r of RES3) t[r] += got[r] || 0;
   if (achCount()) setTimeout(() => toast('🏅 Achievement ready to claim!'), 1800);
 }
+/* ---------- to-max list: everything still upgradeable at this Keep ---------- */
+function todoList() {
+  const K = keepLevel(), items = [], cost = { gold:0, mana:0, shadow:0 };
+  for (const [type, d] of Object.entries(DEFS)) {
+    if (type === 'keep' || type === 'hut' || !d.cost) continue;
+    const max = maxLevelFor(type, K); if (!max) continue;
+    const have = S.buildings.filter(b => b.type === type), lv = b => b.level + (b.finishAt ? 1 : 0);
+    const levels = [...have.map(lv), ...(type === 'wall' ? stashOf() : [])], missing = Math.max(0, allowedCount(type, K) - levels.length);
+    let n = 0;
+    for (const l of [...levels, ...Array(missing).fill(0)]) if (l < max) { n++; for (let L = l + 1; L <= max; L++) { const c = d.cost[L - 1] || 0; cost[d.res] = (cost[d.res] || 0) + c; } }
+    if (n) items.push({ kind:'b', type, n, name:d.name, note:missing ? `${missing} to build${n > missing ? `, ${n - missing} to L${max}` : ''}` : `to L${max}` });
+  }
+  const ll = maxLevelFor('lab', K), tCap = ll ? LAB_CAP[ll - 1] : 1, sCap = ll ? SPELL_LAB_CAP[ll - 1] : 1;
+  for (const t of TROOP_ORDER) {
+    const T = TROOPS[t]; if (T.res) continue;
+    if (T.unlock > maxLevelFor('barracks', K)) continue;
+    const cur = lvOf(t), to = Math.min(tCap, T.maxLv || TROOP_MAX);
+    if (cur < to) { items.push({ kind:'t', type:t, n:to - cur, name:T.name, note:`L${cur} → ${to}` }); for (let L = cur + 1; L <= to; L++) cost.mana += researchCost(t, L); }
+  }
+  for (const sk of SPELL_ORDER) {
+    const sp = SPELLS[sk]; if (sp.shadow || sp.unlock > maxLevelFor('forge', K)) continue;
+    const cur = spellLv(sk), to = Math.min(sCap, SPELL_MAX);
+    if (cur < to) { items.push({ kind:'s', type:sk, n:to - cur, name:sp.name, note:`L${cur} → ${to}` }); for (let L = cur + 1; L <= to; L++) cost.mana += researchCost('spell:' + sk, L); }
+  }
+  const hc = HERO_MAX[K - 1];
+  for (const h of HERO_ORDER) if (hc && heroOwned(h) && S.heroes[h].lv < hc) { const H = S.heroes[h]; items.push({ kind:'h', type:h, n:hc - H.lv, name:TROOPS[h].name, note:`L${H.lv} → ${hc}` }); for (let L = H.lv; L < hc; L++) cost.shadow += heroCost(L); }
+  return { items, cost, K };
+}
+function openTodo() {
+  const { items, cost, K } = todoList(), grp = k => items.filter(i => i.kind === k);
+  const tile = i => `<div class="ti" data-todo="${i.kind}:${i.type}" title="${i.name}">${i.kind === 'b' ? `<canvas data-prev="${i.type}" width="160" height="100"></canvas>` : i.kind === 's' ? spellIco(i.type) : thumbC(i.type, 'mini')}<b class="n">×${i.n}</b><span><b>${i.name}</b><br>${i.note}</span></div>`;
+  const sec = (title, k) => grp(k).length ? `<div class="sect">${title}</div><div class="todo">${grp(k).map(tile).join('')}</div>` : '';
+  $('infoTitle').textContent = `📋 Left to max at Keep ${K}`;
+  $('infoBody').innerHTML = items.length
+    ? `<p class="small">Still to do before this Keep is maxed: ${resIco('gold')} ${fmt(cost.gold)} · ${resIco('mana')} ${fmt(cost.mana)}${cost.shadow ? ` · ${resIco('shadow')} ${fmt(cost.shadow)}` : ''}. Tap a building to jump to it. The number counts buildings, or levels for troops, spells and heroes.</p>`
+      + sec('Buildings & walls', 'b') + sec('Troops (Lab)', 't') + sec('Spells (Lab)', 's') + sec('Heroes', 'h')
+    : `<p><b>Everything is maxed for Keep ${K}.</b> ${K < 8 ? 'Time to upgrade the Keep!' : 'You have maxed the whole game.'}</p>`;
+  for (const c of $('infoBody').querySelectorAll('canvas[data-prev]')) if (!drawPreview(c, c.dataset.prev)) setTimeout(() => drawPreview(c, c.dataset.prev), 300);
+  for (const c of $('infoBody').querySelectorAll('canvas[data-tthumb]')) drawTroopThumb(c, c.dataset.tthumb);
+  closeModals(); $('info').classList.remove('hidden');
+}
+function todoGo(key) {
+  const [kind, type] = key.split(':');
+  if (kind === 't' || kind === 's') { closeModals(); openArmy('lab'); return; }
+  if (kind === 'h') { closeModals(); openArmy('heroes'); return; }
+  const max = maxLevelFor(type, keepLevel()), list = S.buildings.filter(b => b.type === type && b.level < max && !b.finishAt).sort((a, b) => a.level - b.level);
+  closeModals();
+  if (!list.length) { if (type === 'wall' && stashOf().length) toast('Some walls are in your hand. Lay them in Edit mode.'); else { openShop(); } return; }
+  const b = list[0], s2 = sizeOf(b) / 2;
+  cam.x = (b.x + s2 - (b.y + s2)) * HW; cam.y = (b.x + s2 + b.y + s2) * HH;
+  selected = b; refreshUI(true);
+}
 function openAch() {
   $('infoTitle').textContent = '🏅 Achievements';
   const done = ACH.filter(a => S.ach[a.id]).length;
@@ -3129,7 +3244,7 @@ function claimAch(id) {
 /* ================= CHUNK 2: BATTLE ENGINE ================= */
 const DEFENCE_TYPES = { cannon:1, bowtower:1, mortar:1, skyshot:1, spire:1, ballista:1, ember:1 };
 const BHP = { keep:1500, goldmine:400, manawell:400, goldstore:600, manastore:600, hut:250, barracks:420, camp:300, cannon:460, bowtower:420, mortar:440, wall:250, lab:450, forge:450, skyshot:520, spire:480, ballista:700, ember:650, drill:450, vault:700, sbarracks:450, sforge:450, altar_w:500, altar_h:500 };
-const bldHp = (t, lv) => Math.round(BHP[t] * Math.pow(t === 'wall' ? 1.4 : 1.22, lv - 1));
+const bldHp = (t, lv) => Math.round(BHP[t] * Math.pow(t === 'wall' ? 1.4 : 1.19, lv - 1));
 const RELOAD = { cannon:.8, bowtower:.5, mortar:5, skyshot:1, spire:1.1, ballista:.2 };
 const WALL_COST = 7, WALL_COST_AVOID = 40;   // troops not after walls walk a long way round a gap before they break a wall
 const BANDIT_HOLD = {
@@ -3259,17 +3374,19 @@ function castSpell(sk, x, y) {
   if (!(BT.spells[sk] > 0)) { toast(`No ${sp.name} spells left.`); return; }
   if (x < 0 || y < 0 || x >= N || y >= N) return;
   BT.spells[sk]--; S.spells[sk] = Math.max(0, (S.spells[sk] || 0) - 1); if (!S.spells[sk]) delete S.spells[sk];
+  const sl = spellLv(sk);
   startRaid(); sfx('spell');
   const pn = performance.now();
   BT.fx.push({ kind:'cast', x, y, z:0, r:sp.r, col:sp.col, t0:pn, dur:700 });
   if (sk === 'fireball') {
     BT.fx.push({ kind:'meteor', x, y, z:0, t0:pn, dur:500 });
     BT.later.push({ at:BT.clock + .5, fn:() => {
-      for (const b of BT.buildings) if (b.alive && distToRect(x, y, b) <= sp.r) damageBuilding(b, sp.dmg);
+      for (const b of BT.buildings) if (b.alive && distToRect(x, y, b) <= sp.r) damageBuilding(b, spellVal(sk, 'dmg', sl));
       BT.fx.push({ kind:'boom', x, y, z:6, r:sp.r, t0:performance.now(), dur:650 }); sfx('boom');
     } });
   } else if (sk === 'quake') {
-    for (const b of BT.buildings) if (b.alive && distToRect(x, y, b) <= sp.r) damageBuilding(b, b.maxHp * (b.type === 'wall' ? .45 : .12));
+    const wp = spellVal(sk, 'wallPct', sl);
+    for (const b of BT.buildings) if (b.alive && distToRect(x, y, b) <= sp.r) damageBuilding(b, b.maxHp * (b.type === 'wall' ? wp : wp * .27));
     BT.shake = pn;
   } else if (sk === 'bones') {
     for (let k = 0; k < sp.n; k++) BT.later.push({ at:BT.clock + .12 * k, fn:() => {
@@ -3277,7 +3394,7 @@ function castSpell(sk, x, y) {
       spawnTroop('bones', 1, clampI(x + Math.cos(a) * r, .1, N - .1), clampI(y + Math.sin(a) * r, .1, N - .1));
       BT.fx.push({ kind:'puff', x:x + Math.cos(a) * r, y:y + Math.sin(a) * r, z:6, t0:performance.now(), dur:400 });
     } });
-  } else BT.zones.push({ kind:sk, x, y, r:sp.r, until:BT.clock + sp.dur, col:sp.col });
+  } else BT.zones.push({ kind:sk, x, y, r:sp.r, until:BT.clock + spellVal(sk, 'dur', sl), col:sp.col, heal:spellVal(sk, 'heal', sl), mul:spellVal(sk, 'mul', sl) });
   if (!BT.spells[sk]) { const nx = BT.types.find(t => BT.army[t] > 0); if (nx) BT.sel = nx; }
   renderArmyBar();
 }
@@ -3386,7 +3503,7 @@ function healerStep(t, T, dt, spd) {
 }
 function troopStep(t, dt) {
   const T = TROOPS[t.type];
-  const zs = BT.zones.length, fury = zs && (inZone('fury', t.x, t.y) || inZone('rally', t.x, t.y));
+  const zs = BT.zones.length, fz = zs && BT.zones.find(z => (z.kind === 'fury' || z.kind === 'rally') && Math.hypot(t.x - z.x, t.y - z.y) <= z.r), fury = !!fz;
   const spd = T.speed * (fury ? 1.5 : 1) * (zs && inZone('haste', t.x, t.y) ? 2 : 1) * (zs && !T.fly && inZone('snare', t.x, t.y) ? .45 : 1);
   t.cd -= dt;
   if (T.healer) return healerStep(t, T, dt, spd);
@@ -3402,7 +3519,7 @@ function troopStep(t, dt) {
     t.moving = false;
     const s = D(victim.type).size, vx = victim.x + s / 2 - t.x, vy = victim.y + s / 2 - t.y;
     if (Math.abs(vx - vy) > .05) t.face = vx - vy > 0 ? 1 : -1;
-    if (t.cd <= 0) { t.cd = T.hitEvery; t.atkT = performance.now(); troopAttack(t, T, victim, fury ? 1.8 : 1); }
+    if (t.cd <= 0) { t.cd = T.hitEvery; t.atkT = performance.now(); troopAttack(t, T, victim, fury ? (fz.mul || 1.8) : 1); }
     return;
   }
   if (T.fly) {
@@ -3496,7 +3613,7 @@ function battleStep(dt) {
   if (BT.script) while (BT.si < BT.script.length && BT.clock >= BT.script[BT.si][0]) BT.script[BT.si++][1]();
   if (BT.zones.length) BT.zones = BT.zones.filter(z => z.until > BT.clock);
   if (BT.later.length) BT.later = BT.later.filter(l => { if (l.at <= BT.clock) { l.fn(); return false; } return true; });
-  for (const z of BT.zones) if (z.kind === 'mend') for (const t of BT.troops) if (t.alive && Math.hypot(t.x - z.x, t.y - z.y) <= z.r) t.hp = Math.min(t.maxHp, t.hp + Math.max(40, t.maxHp * .06) * dt);
+  for (const z of BT.zones) if (z.kind === 'mend') for (const t of BT.troops) if (t.alive && Math.hypot(t.x - z.x, t.y - z.y) <= z.r) t.hp = Math.min(t.maxHp, t.hp + Math.max(40, t.maxHp * .06) * (z.heal || 1) * dt);
   for (const t of BT.troops) if (t.alive) troopStep(t, dt);
   if (BT.traps.length) trapStep();
   for (const b of BT.buildings) if (b.alive && DEFENCE_TYPES[b.type] && !(BT.zones.length && isFrozen(b))) defStep(b, dt);
@@ -4113,7 +4230,7 @@ function panelHTML() {
     if (o.type === 'camp') info += `Houses <b>${d.cap[lv - 1]}</b> troop space.`;
     if (d.dps) info += `Damage <b>${d.dps[lv - 1]}/s</b> · range ${d.range} · hits ${d.hits}`;
     if (o.type === 'barracks') { const tr = TROOP_ORDER.filter(t => TROOPS[t].unlock <= lv).map(t => TROOPS[t].name), nx = TROOP_ORDER.filter(t => TROOPS[t].unlock === lv + 1).map(t => TROOPS[t].name); info += `Trains: <b>${tr.join(', ')}</b>.${nx.length ? ` Level ${lv + 1} unlocks ${nx.join(' and ')}.` : ''}`; }
-    if (o.type === 'lab') info += `Troops can be researched up to level <b>${LAB_CAP[lv - 1]}</b>.${S.research ? ` Researching ${TROOPS[S.research.type].name} → L${S.research.to}.` : ''}`;
+    if (o.type === 'lab') info += `Troops up to level <b>${LAB_CAP[lv - 1]}</b>, spells up to level <b>${SPELL_LAB_CAP[lv - 1]}</b>.${S.research ? ` Researching ${researchName(S.research.type)} → L${S.research.to}.` : ''}`;
     if (o.type === 'forge') info += `Holds <b>${SPELL_CAP[lv - 1]}</b> spells. Brews: ${SPELL_ORDER.filter(k => SPELLS[k].unlock <= lv).map(k => SPELLS[k].name).join(', ')}.`;
     if (d.trap) info += trapInfo(o.type, lv);
     if (o.type === 'sbarracks') info += `Trains: <b>${TROOP_ORDER.filter(t => TROOPS[t].shadowB && TROOPS[t].shadowB <= lv).map(t => TROOPS[t].name).join(', ')}</b>.`;
@@ -4332,10 +4449,11 @@ $('camp').addEventListener('click', e => {
     startBattle(campBase(campSel), { campaign:campSel });
   }
 });
-$('infoBody').addEventListener('click', e => { const r = e.target.closest('[data-replay]'); if (r) startReplay(+r.dataset.replay); const c = e.target.closest('[data-claim]'); if (c) claimAch(c.dataset.claim); });
+$('infoBody').addEventListener('click', e => { const td = e.target.closest('[data-todo]'); if (td) { todoGo(td.dataset.todo); return; } const r = e.target.closest('[data-replay]'); if (r) startReplay(+r.dataset.replay); const c = e.target.closest('[data-claim]'); if (c) claimAch(c.dataset.claim); });
 $('trophyChip').onclick = openLeagues;
 $('logBtn').onclick = openLog;
 $('achBtn').onclick = openAch;
+$('todoBtn').onclick = openTodo;
 $('muteBtn').onclick = () => { S.mute = !S.mute; save(); renderSettings(); };
 $('themeRow').addEventListener('click', e => { const b = e.target.closest('[data-theme]'); if (b && b.dataset.theme) { S.theme = b.dataset.theme; save(); renderSettings(); } });
 $('prestigeBtn').onclick = doPrestige;
