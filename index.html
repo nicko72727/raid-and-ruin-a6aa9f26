@@ -2934,9 +2934,17 @@ function villageDef() {
   for (const r of RES3) o[r] = Math.floor(S[r] * .18 + col[r] * .5);
   return o;
 }
+/* Shield: earned when raiders do 40%+ damage (12 h, or 16 h for a 3-star), blocks raids while it lasts, drops when you
+   start a real raid of your own (first troop or spell on a Bandit Map raid). */
+const shielded = () => (S.shieldUntil || 0) > now();
+function dropShield() { if (shielded()) { S.shieldUntil = 0; toast('🛡 Your shield dropped because you attacked.'); } }
+function startRaid() { if (!BT.started && BT.target && !BT.ai) dropShield(); BT.started = true; }
 function runDefences(away) {
+  if (shielded()) return 0;
+  if (S.shieldUntil) away = Math.min(away, (now() - S.shieldUntil) / 1000);   // only the time since the shield ran out counts
   if (keepLevel() < 2 || away < 3600) return 0;
   const n = away > 8 * 3600 ? 2 : 1;
+  let done = 0;
   for (let i = 0; i < n; i++) {
     const seed = randSeed(), R = rng(seed + 9), K = clampI(keepLevel() + (R() < .3 ? -1 : R() > .85 ? 1 : 0), 1, 8);
     const army = aiArmy(K, R), lvMap = {}; for (const t in army) lvMap[t] = AI_TROOP_LV[K - 1];
@@ -2948,10 +2956,13 @@ function runDefences(away) {
     const lost = {}; for (const res of RES3) { lost[res] = Math.max(0, Math.min(Math.floor(S[res]), r.loot[res])); S[res] -= lost[res]; }
     const tch = r.st ? -Math.round(8 + r.st * 4) : Math.round(6 + R() * 6);
     S.trophies = Math.max(0, (S.trophies || 0) + tch); if (!r.st) S.stats.held++;
-    S.defLog.unshift({ at:now() - Math.floor(R() * away * 1000), name, st:r.st, pct:r.pct, lost, troph:tch, seed, army, lvMap, def, seen:false });
+    const at = now() - Math.floor(R() * away * 1000), sh = r.st >= 3 ? 16 : r.pct >= 40 ? 12 : 0;
+    done++;
+    S.defLog.unshift({ at, name, st:r.st, pct:r.pct, lost, troph:tch, seed, army, lvMap, def, seen:false, shield:sh });
+    if (sh) { S.shieldUntil = at + sh * 3600e3; break; }   // a shield stops any further raids in this absence
   }
   S.defLog = S.defLog.slice(0, 6);
-  return n;
+  return done;
 }
 function agoText(t) { const s = (now() - t) / 1000; return s < 3600 ? `${Math.max(1, Math.round(s / 60))} min ago` : s < 86400 ? `${Math.round(s / 3600)} hr ago` : `${Math.round(s / 86400)} days ago`; }
 function openLog() {
@@ -3177,7 +3188,7 @@ function deployAt(gx, gy, quiet) {
       if (!canDeploy(gx, gy)) { BT.redFlash = performance.now(); if (!quiet) toast("Can't deploy that close to buildings."); return; }
       const st = heroStats(h, H.lv);
       H.deployed = spawnTroop(h, heroTier(h), gx, gy, { hp:st.hp, hpNow:st.hp * H.hp, extra:{ dpsV:st.dps } });
-      BT.started = true; sfx('deploy');
+      startRaid(); sfx('deploy');
       const nx = BT.types.find(t => BT.army[t] > 0); if (nx) BT.sel = nx;
       renderArmyBar(); return;
     }
@@ -3195,7 +3206,7 @@ function deployAt(gx, gy, quiet) {
   spawnTroop(type, lv, gx, gy);
   BT.army[type]--;
   if (!BT.ai) { S.army[type] = Math.max(0, (S.army[type] || 0) - 1); if (!S.army[type]) delete S.army[type]; }
-  BT.started = true; sfx('deploy');
+  startRaid(); sfx('deploy');
   renderArmyBar();
 }
 function castSpell(sk, x, y) {
@@ -3204,7 +3215,7 @@ function castSpell(sk, x, y) {
   if (!(BT.spells[sk] > 0)) { toast(`No ${sp.name} spells left.`); return; }
   if (x < 0 || y < 0 || x >= N || y >= N) return;
   BT.spells[sk]--; S.spells[sk] = Math.max(0, (S.spells[sk] || 0) - 1); if (!S.spells[sk]) delete S.spells[sk];
-  BT.started = true; sfx('spell');
+  startRaid(); sfx('spell');
   const pn = performance.now();
   BT.fx.push({ kind:'cast', x, y, z:0, r:sp.r, col:sp.col, t0:pn, dur:700 });
   if (sk === 'fireball') {
@@ -4090,7 +4101,7 @@ function refreshUI(force) {
   const sc = capacity('shadow'), showSh = K >= 5 || S.shadow > 0, gS = live ? Math.min(Math.max(0, sc - S.shadow), BT.loot.shadow) : 0;
   $('shadowChip').style.display = showSh ? '' : 'none';
   if (showSh) { $('shadow').textContent = fmt(S.shadow + gS); $('shadowCap').textContent = live ? `+${fmt(gS)} this raid` : 'max ' + fmt(sc); $('shadowBar').style.width = (sc ? 100 * Math.min(1, (S.shadow + gS) / sc) : 0) + '%'; }
-  $('troph').textContent = fmt(S.trophies); $('league').textContent = league().n;
+  $('troph').textContent = fmt(S.trophies); $('league').textContent = league().n + (shielded() ? ' · 🛡 ' + fmtTime((S.shieldUntil - now()) / 1000) : '');
   const unseen = S.defLog.filter(e => !e.seen).length; $('logBadge').textContent = unseen ? unseen + ' new' : 'log';
   const ac = achCount(); $('achBadge').textContent = ac ? ac + ' ready' : 'goals'; $('achBtn').classList.toggle('glow', ac > 0);
   $('builders').textContent = `${builderFree()}/${builderTotal()}`;
@@ -4228,7 +4239,7 @@ $('exportBtn').onclick = exportSave;
 $('importBtn').onclick = () => $('importFile').click();
 $('importFile').onchange = e => { const f = e.target.files[0]; if (f) importSave(f); e.target.value = ''; };
 $('attackBtn').onclick = openRaidMenu;
-$('raidGo').onclick = () => { if (!troopCount() && !HERO_ORDER.some(heroReady)) { toast('Train some troops first (Army button).'); return; } if (!raidTarget) raidTarget = makeTarget(); startBattle(raidTarget, { target:raidTarget }); };
+$('raidGo').onclick = () => { if (shielded() && !confirm('You have a shield. Attacking will drop it and raiders can hit you again. Attack anyway?')) return; if (!troopCount() && !HERO_ORDER.some(heroReady)) { toast('Train some troops first (Army button).'); return; } if (!raidTarget) raidTarget = makeTarget(); startBattle(raidTarget, { target:raidTarget }); };
 $('raidBody').addEventListener('click', e => { const b = e.target.closest('[data-raid]'); if (!b) return; if (b.dataset.raid === 'next') nextRaidTarget(); else openCamp(); });
 $('armyBtn').onclick = () => openArmy();
 $('army').addEventListener('click', e => {
@@ -4289,7 +4300,7 @@ if (load()) {
   for (const b of S.buildings) if (COLLECTORS[b.type]) { if (b.finishAt && b.finishAt <= now()) continue; if (b.type === 'goldmine') g += stored(b); else m += stored(b); }
   const done = tick(true);
   let raided = 0; try { raided = runDefences(away); } catch(e) { BT = null; console.warn('raid sim failed', e); }
-  if (away > 120) welcome = `Welcome back! You were away ${fmtTime(away)}.` + (done ? ` ${done} job${done > 1 ? 's' : ''} finished.` : '') + ` Collectors are holding ${fmt(g)} gold and ${fmt(m)} mana.` + (raided ? ` Raiders hit your village ${raided > 1 ? raided + ' times' : 'once'}: check the 📜 log.` : '');
+  if (away > 120) welcome = `Welcome back! You were away ${fmtTime(away)}.` + (done ? ` ${done} job${done > 1 ? 's' : ''} finished.` : '') + ` Collectors are holding ${fmt(g)} gold and ${fmt(m)} mana.` + (raided ? ` Raiders hit your village ${raided > 1 ? raided + ' times' : 'once'}: check the 📜 log.` : '') + (shielded() ? ` 🛡 Shield active for ${fmtTime((S.shieldUntil - now()) / 1000)}.` : '');
 } else {
   newVillage();
   welcome = 'Welcome, chief! Build a Gold Store and a Mana Store, then upgrade your Keep.';

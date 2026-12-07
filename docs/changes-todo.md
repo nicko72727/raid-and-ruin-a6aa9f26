@@ -8,7 +8,7 @@ Logged 6 Dec 2026 while playtesting on iPhone (Home Screen app, landscape). Stat
 4. [DONE 7 Dec, tested in a simulated phone; needs your thumbs] Tapping a collector with loot ready should collect it straight away (no menu). Tapping any building should select it and show a bottom-of-screen action bar (Info, Upgrade, etc.) like Clash, instead of opening the full menu.
 5. (Bot raids already exist, so nothing to add; real-player raids parked for later, needs a backend.)
 6. (Replays of bot raids already exist: 📜 log, ▶ Replay. Nothing to add unless it is broken or hard to find; Nick to confirm.)
-7. Shield system like CoC: a protection shield after being raided (and optionally a guard/shield purchase), which drops if I attack.
+7. [DONE 7 Dec, earned shields only, tested in sims] Shield system like CoC: a protection shield after being raided (and optionally a guard/shield purchase), which drops if I attack.
 8. [CHANGED 7 Dec, not reproduced in sims: walls now cost much more to path through for troops not after walls] BUG: Ogre (confirmed by Nick; he has not unlocked Ironhide/Titan yet, which share target:def so likely the same) attack walls when they should only go for defences. Check wall-blocking/pathing logic: they likely hit walls when blocked in their path.
 9. [DONE 7 Dec, tested with simulated drags; needs your thumbs] Edit mode like CoC to make designing a base much easier (e.g. toggle to move/rearrange buildings by drag, easy wall placement, save/load layouts). Nick confirmed all three.
 10. [FIXED 7 Dec: only barracks not being upgraded count] BUG: a barracks that is in use (my read: being built/upgraded) cannot train troops, so it should not count toward the faster-training bonus either. Confirm with Nick what "in use" means.
